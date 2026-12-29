@@ -355,6 +355,35 @@ export class Renderer {
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
+    // 8 interlocking rotating ceramic iris blades that open outward as openAmount -> 1
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 2, 0, Math.PI * 2);
+    ctx.clip();
+    const bladeCount = 8;
+    const irisSpread = open * (r * 0.78);
+    const irisSpin = open * 0.65 + Math.sin(t * 0.6) * 0.04;
+    for (let i = 0; i < bladeCount; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI * 2) / bladeCount + irisSpin);
+      ctx.translate(0, -irisSpread);
+      ctx.fillStyle = i % 2 === 0 ? '#1b4954' : '#133741';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.65, -r * 0.95);
+      ctx.lineTo(r * 0.65, -r * 0.95);
+      ctx.lineTo(r * 0.18, 4);
+      ctx.lineTo(-r * 0.28, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing golden blade edge
+      ctx.strokeStyle = unlocked ? PALETTE.amberBright : 'rgba(217, 164, 85, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
     // Rotating concentric ceramic rings
     ctx.save();
     ctx.rotate(t * (unlocked ? 0.85 : 0.18));
