@@ -32,7 +32,9 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
 
   if (axis !== 0) {
     player.facing = axis;
-    const accel = player.onGround ? PHYSICS.MOVE_ACCEL : PHYSICS.AIR_ACCEL;
+    const isTurning = player.vx !== 0 && Math.sign(player.vx) !== axis;
+    const baseAccel = player.onGround ? PHYSICS.MOVE_ACCEL : PHYSICS.AIR_ACCEL;
+    const accel = isTurning ? baseAccel * PHYSICS.TURN_ACCEL_MULTIPLIER : baseAccel;
     player.vx += axis * accel * dt;
     player.vx = Math.max(-PHYSICS.MAX_SPEED, Math.min(PHYSICS.MAX_SPEED, player.vx));
   } else {
@@ -62,11 +64,22 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
     }
   }
 
+  // Variable jump height when releasing jump early
   if (!input.isJumpHeld() && player.vy < -180) {
     player.vy += PHYSICS.GRAVITY * PHYSICS.JUMP_CUT_MULTIPLIER * dt;
   }
 
-  applyGravity(player, dt);
+  // Apex hang time & crisp falling gravity for enjoyable platformer feel
+  let gravityMult = 1;
+  if (!player.onGround) {
+    if (Math.abs(player.vy) < PHYSICS.APEX_VELOCITY_THRESHOLD && input.isJumpHeld()) {
+      gravityMult = PHYSICS.APEX_GRAVITY_MULTIPLIER;
+    } else if (player.vy > 0) {
+      gravityMult = PHYSICS.FALL_GRAVITY_MULTIPLIER;
+    }
+  }
+
+  applyGravity(player, dt, gravityMult);
   resolveEntityX(player, level.platforms, level.blocks, dt);
 
   const solids = [...level.platforms, ...level.blocks];
