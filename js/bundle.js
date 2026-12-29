@@ -1532,7 +1532,7 @@ class BossSystem {
 
     // Vertical motion (hovering vs leaping vs grounded bob)
     if (pattern === 'hover' || pattern === 'hover_volley' || pattern === 'orb_volley' || pattern === 'teleport_volley') {
-      boss.y = boss.baseY + Math.sin(this.phaseTimer * (enraged ? 4.2 : 2.8)) * 34;
+      boss.y = boss.baseY + Math.sin(boss.phaseTimer * (enraged ? 4.2 : 2.8)) * 34;
     } else if (boss.y < boss.baseY || boss.vy !== 0) {
       boss.vy += 1280 * dt;
       boss.y += boss.vy * dt;
@@ -1541,7 +1541,7 @@ class BossSystem {
         boss.vy = 0;
       }
     } else {
-      boss.y = boss.baseY + Math.sin(this.phaseTimer * (enraged ? 6 : 3)) * 5;
+      boss.y = boss.baseY + Math.sin(boss.phaseTimer * (enraged ? 6 : 3)) * 5;
     }
 
     // Periodic special attacks
@@ -4029,6 +4029,10 @@ class Game {
   }
 
   _spawnBurst(x, y, count, color, speed = 130) {
+    // Cap active non-ambient particles for smooth 60fps during continuous attacks
+    if (this.state.particles.length > 160) {
+      count = Math.min(count, 4);
+    }
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const mag = (0.35 + Math.random() * 0.65) * speed;
@@ -4099,6 +4103,7 @@ class Game {
       const next = this.pendingNextIndex;
       this.pendingNextIndex = null;
       this.loadLevel(next);
+      this.fadeAlpha = 0.55;
       this.setMode('playing');
     } else {
       this.setMode('victory');
@@ -4418,6 +4423,16 @@ class Game {
 
   _updateParticles(dt) {
     const particles = this.state.particles;
+    // Keep non-ambient particles bounded for smooth frame pacing
+    if (particles.length > 190) {
+      let toDrop = particles.length - 190;
+      for (let i = particles.length - 1; i >= 0 && toDrop > 0; i--) {
+        if (!particles[i].ambient) {
+          particles.splice(i, 1);
+          toDrop -= 1;
+        }
+      }
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;

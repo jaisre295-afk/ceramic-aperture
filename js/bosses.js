@@ -211,7 +211,7 @@ export class BossSystem {
 
     // Vertical motion (hovering vs leaping vs grounded bob)
     if (pattern === 'hover' || pattern === 'hover_volley' || pattern === 'orb_volley' || pattern === 'teleport_volley') {
-      boss.y = boss.baseY + Math.sin(this.phaseTimer * (enraged ? 4.2 : 2.8)) * 34;
+      boss.y = boss.baseY + Math.sin(boss.phaseTimer * (enraged ? 4.2 : 2.8)) * 34;
     } else if (boss.y < boss.baseY || boss.vy !== 0) {
       boss.vy += 1280 * dt;
       boss.y += boss.vy * dt;
@@ -220,7 +220,7 @@ export class BossSystem {
         boss.vy = 0;
       }
     } else {
-      boss.y = boss.baseY + Math.sin(this.phaseTimer * (enraged ? 6 : 3)) * 5;
+      boss.y = boss.baseY + Math.sin(boss.phaseTimer * (enraged ? 6 : 3)) * 5;
     }
 
     // Periodic special attacks
