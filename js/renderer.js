@@ -1,0 +1,575 @@
+import { PALETTE, WORLD } from './config.js';
+
+/**
+ * Dedicated Canvas 2D renderer for the ancient ceramic temple atmosphere.
+ * Uses offscreen speckle grain and layered teal/amber lighting for depth.
+ */
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.grainPattern = this._createCeramicGrain();
+    this.dpr = 1;
+    this.scale = 1;
+  }
+
+  resize(displayWidth, displayHeight) {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.max(1, Math.round(displayWidth * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(displayHeight * this.dpr));
+    this.scale = this.canvas.width / WORLD.WIDTH;
+  }
+
+  _createCeramicGrain() {
+    const off = document.createElement('canvas');
+    off.width = 96;
+    off.height = 96;
+    const g = off.getContext('2d');
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * off.width;
+      const y = Math.random() * off.height;
+      const alpha = Math.random() * 0.055;
+      g.fillStyle = Math.random() > 0.5 ? `rgba(242, 234, 217, ${alpha})` : `rgba(4, 14, 18, ${alpha * 1.4})`;
+      g.fillRect(x, y, 1.5, 1.5);
+    }
+    return this.ctx.createPattern(off, 'repeat');
+  }
+
+  render(state) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.scale(this.scale, this.scale);
+
+    const t = state.time;
+    const level = state.level;
+
+    this._drawTempleBackdrop(ctx, level, t);
+    this._drawLightShafts(ctx, level, t);
+    this._drawColumns(ctx, level);
+    this._drawLanterns(ctx, level, t);
+    this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
+    this._drawPlatforms(ctx, level.platforms);
+    this._drawPlates(ctx, level.plates);
+    this._drawBlocks(ctx, level.blocks);
+    this._drawShards(ctx, level.shards, t);
+    this._drawPlayer(ctx, state.player, t);
+    this._drawParticles(ctx, state.particles);
+    this._drawAtmosphereOverlay(ctx, level, t);
+
+    ctx.restore();
+  }
+
+  _drawTempleBackdrop(ctx, level, t) {
+    // Deep teal vertical glaze gradient
+    const bg = ctx.createLinearGradient(0, 0, 0, WORLD.HEIGHT);
+    bg.addColorStop(0, '#07181e');
+    bg.addColorStop(0.52, '#0e2c35');
+    bg.addColorStop(1, '#051115');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+
+    // Subtle arched temple recesses in the background
+    ctx.save();
+    ctx.strokeStyle = 'rgba(79, 145, 155, 0.14)';
+    ctx.lineWidth = 2;
+    const archCount = 5;
+    const archSpacing = WORLD.WIDTH / archCount;
+    for (let i = 0; i < archCount; i++) {
+      const cx = archSpacing * i + archSpacing / 2;
+      const archW = 165;
+      const archTop = 148;
+      ctx.beginPath();
+      ctx.moveTo(cx - archW / 2, WORLD.HEIGHT - 88);
+      ctx.lineTo(cx - archW / 2, archTop + archW / 2);
+      ctx.arc(cx, archTop + archW / 2, archW / 2, Math.PI, 0, false);
+      ctx.lineTo(cx + archW / 2, WORLD.HEIGHT - 88);
+      ctx.fillStyle = 'rgba(4, 14, 18, 0.34)';
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner decorative gold hairline
+      ctx.beginPath();
+      ctx.arc(cx, archTop + archW / 2, archW / 2 - 14, Math.PI, 0, false);
+      ctx.strokeStyle = 'rgba(217, 164, 85, 0.12)';
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(79, 145, 155, 0.14)';
+    }
+    ctx.restore();
+
+    // Soft radial warmth centered near the middle lantern
+    const pulse = 0.92 + Math.sin(t * 1.4) * 0.08;
+    const ambient = ctx.createRadialGradient(640, 210, 20, 640, 320, 560 * pulse);
+    ambient.addColorStop(0, 'rgba(247, 181, 82, 0.14)');
+    ambient.addColorStop(0.55, 'rgba(31, 84, 96, 0.08)');
+    ambient.addColorStop(1, 'rgba(6, 19, 23, 0)');
+    ctx.fillStyle = ambient;
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+
+    // Subtle ceramic glaze grain
+    if (this.grainPattern) {
+      ctx.fillStyle = this.grainPattern;
+      ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+    }
+
+    // Distant frieze band
+    ctx.fillStyle = 'rgba(11, 34, 40, 0.65)';
+    ctx.fillRect(0, 46, WORLD.WIDTH, 22);
+    ctx.fillStyle = 'rgba(247, 181, 82, 0.22)';
+    ctx.fillRect(0, 67, WORLD.WIDTH, 2);
+  }
+
+  _drawLightShafts(ctx, level, t) {
+    ctx.save();
+    for (const l of level.lanterns) {
+      const sway = Math.sin(t * 0.9 + l.x * 0.01) * 8;
+      const grad = ctx.createLinearGradient(l.x, l.y, l.x + sway, WORLD.HEIGHT);
+      grad.addColorStop(0, 'rgba(247, 181, 82, 0.11)');
+      grad.addColorStop(0.65, 'rgba(247, 181, 82, 0.03)');
+      grad.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(l.x - 16, l.y);
+      ctx.lineTo(l.x + 16, l.y);
+      ctx.lineTo(l.x + 125 + sway, WORLD.HEIGHT);
+      ctx.lineTo(l.x - 125 + sway, WORLD.HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawColumns(ctx, level) {
+    for (const col of level.columns) {
+      const x = col.x;
+      const w = col.w;
+      const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+      grad.addColorStop(0, '#07161b');
+      grad.addColorStop(0.32, '#143842');
+      grad.addColorStop(0.55, '#1d4d59');
+      grad.addColorStop(1, '#061317');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, 68, w, WORLD.HEIGHT - 156);
+
+      // Gold ring collars
+      ctx.fillStyle = 'rgba(217, 164, 85, 0.25)';
+      ctx.fillRect(x - 4, 118, w + 8, 6);
+      ctx.fillRect(x - 4, 598, w + 8, 6);
+
+      // Vertical flute line
+      ctx.fillStyle = 'rgba(168, 211, 212, 0.07)';
+      ctx.fillRect(x + w * 0.42, 126, 2, 470);
+    }
+  }
+
+  _drawLanterns(ctx, level, t) {
+    for (const l of level.lanterns) {
+      const sway = Math.sin(t * 1.15 + l.x * 0.015) * 3;
+      const lx = l.x + sway;
+      const ly = l.y;
+      const flicker = 0.92 + Math.sin(t * 6.5 + l.x) * 0.05 + Math.cos(t * 3.8 + l.y) * 0.03;
+
+      // Chain
+      ctx.strokeStyle = 'rgba(217, 164, 85, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(l.x, 0);
+      ctx.lineTo(lx, ly - 16);
+      ctx.stroke();
+
+      // Warm radial glow
+      const glow = ctx.createRadialGradient(lx, ly, 4, lx, ly, l.radius * flicker);
+      glow.addColorStop(0, 'rgba(255, 227, 163, 0.42)');
+      glow.addColorStop(0.28, 'rgba(247, 181, 82, 0.16)');
+      glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, l.radius * flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ceramic lantern housing
+      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.beginPath();
+      ctx.moveTo(lx - 14, ly - 12);
+      ctx.lineTo(lx + 14, ly - 12);
+      ctx.lineTo(lx + 9, ly - 20);
+      ctx.lineTo(lx - 9, ly - 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing amber core
+      ctx.fillStyle = PALETTE.amberBright;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 9, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = PALETTE.terracotta;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 10, 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Bottom finial
+      ctx.fillStyle = PALETTE.goldInlay;
+      ctx.beginPath();
+      ctx.moveTo(lx - 6, ly + 13);
+      ctx.lineTo(lx + 6, ly + 13);
+      ctx.lineTo(lx, ly + 22);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  _drawPortal(ctx, portal, unlocked, t) {
+    const { x, y, r } = portal;
+    const open = portal.openAmount || 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Outer halo when unlocked
+    if (open > 0.01) {
+      const halo = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 2.1);
+      halo.addColorStop(0, `rgba(255, 227, 163, ${0.48 * open})`);
+      halo.addColorStop(0.5, `rgba(247, 181, 82, ${0.2 * open})`);
+      halo.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dark recessed aperture well
+    ctx.fillStyle = '#061519';
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner glowing core
+    const coreGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
+    if (unlocked || open > 0.1) {
+      coreGrad.addColorStop(0, `rgba(255, 240, 198, ${0.3 + open * 0.7})`);
+      coreGrad.addColorStop(0.55, `rgba(247, 181, 82, ${0.2 + open * 0.6})`);
+      coreGrad.addColorStop(1, 'rgba(19, 55, 65, 0.9)');
+    } else {
+      coreGrad.addColorStop(0, 'rgba(79, 145, 155, 0.35)');
+      coreGrad.addColorStop(1, 'rgba(6, 19, 23, 0.95)');
+    }
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating concentric ceramic rings
+    ctx.save();
+    ctx.rotate(t * (unlocked ? 0.85 : 0.18));
+    ctx.strokeStyle = unlocked ? PALETTE.amber : 'rgba(168, 211, 212, 0.5)';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([22, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-t * (unlocked ? 1.25 : 0.22));
+    ctx.strokeStyle = unlocked ? PALETTE.ivory : 'rgba(79, 145, 155, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 16]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Outer terracotta frame
+    ctx.setLineDash([]);
+    ctx.strokeStyle = PALETTE.terracotta;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 15, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  _drawPlatforms(ctx, platforms) {
+    for (const p of platforms) {
+      if (p.style === 'wall') {
+        const wg = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        wg.addColorStop(0, '#0a2026');
+        wg.addColorStop(0.5, '#143842');
+        wg.addColorStop(1, '#08181d');
+        ctx.fillStyle = wg;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = 'rgba(217, 164, 85, 0.28)';
+        ctx.fillRect(p.x === 0 ? p.w - 3 : p.x, p.y, 3, p.h);
+        continue;
+      }
+
+      // Main glazed ceramic body
+      const bodyGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      bodyGrad.addColorStop(0, p.style === 'altar' ? '#255e6a' : '#1b4954');
+      bodyGrad.addColorStop(1, '#0a1f25');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      // Porcelain top lip
+      ctx.fillStyle = PALETTE.ivory;
+      ctx.fillRect(p.x, p.y, p.w, 7);
+      ctx.fillStyle = PALETTE.ivoryShade;
+      ctx.fillRect(p.x, p.y + 7, p.w, 3);
+
+      // Terracotta trim strip underneath the lip
+      ctx.fillStyle = PALETTE.terracotta;
+      ctx.fillRect(p.x, p.y + 10, p.w, 5);
+
+      // Subtle ceramic tile seams & hairline crackle
+      ctx.strokeStyle = 'rgba(6, 19, 23, 0.42)';
+      ctx.lineWidth = 1.2;
+      const tileW = 64;
+      for (let tx = p.x + tileW; tx < p.x + p.w - 8; tx += tileW) {
+        ctx.beginPath();
+        ctx.moveTo(tx, p.y + 15);
+        ctx.lineTo(tx, p.y + p.h);
+        ctx.stroke();
+      }
+
+      // Gold diamond inlay motifs on thicker platforms
+      if (p.h >= 30) {
+        ctx.fillStyle = 'rgba(217, 164, 85, 0.42)';
+        const midY = p.y + 22;
+        for (let dx = p.x + 32; dx < p.x + p.w - 20; dx += 64) {
+          ctx.beginPath();
+          ctx.moveTo(dx, midY - 4);
+          ctx.lineTo(dx + 5, midY);
+          ctx.lineTo(dx, midY + 4);
+          ctx.lineTo(dx - 5, midY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Soft bottom shadow
+      ctx.fillStyle = 'rgba(4, 12, 15, 0.45)';
+      ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
+    }
+  }
+
+  _drawPlates(ctx, plates) {
+    for (const plate of plates) {
+      const depress = (plate.pressAmount || 0) * 5;
+      const y = plate.y + depress;
+
+      // Base socket
+      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.fillRect(plate.x - 4, plate.y + plate.h - 4, plate.w + 8, 6);
+
+      // Glow when active
+      if (plate.pressed) {
+        const g = ctx.createRadialGradient(
+          plate.x + plate.w / 2,
+          y,
+          6,
+          plate.x + plate.w / 2,
+          y,
+          plate.w * 0.95
+        );
+        g.addColorStop(0, 'rgba(255, 227, 163, 0.55)');
+        g.addColorStop(1, 'rgba(247, 181, 82, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(plate.x + plate.w / 2, y, plate.w * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Plate cap
+      ctx.fillStyle = plate.pressed ? PALETTE.amber : PALETTE.paleCeladon;
+      ctx.fillRect(plate.x, y, plate.w, Math.max(5, plate.h - depress));
+      ctx.fillStyle = plate.pressed ? PALETTE.amberBright : PALETTE.ivory;
+      ctx.fillRect(plate.x + 2, y, plate.w - 4, 3);
+    }
+  }
+
+  _drawBlocks(ctx, blocks) {
+    for (const b of blocks) {
+      ctx.save();
+      // Drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fillRect(b.x + 4, b.y + b.h - 3, b.w - 8, 6);
+
+      // Glazed porcelain block body
+      const grad = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+      grad.addColorStop(0, '#f2ead9');
+      grad.addColorStop(0.55, '#d6ccb4');
+      grad.addColorStop(1, '#9aa8a4');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+      ctx.fill();
+
+      // Terracotta rim border
+      ctx.strokeStyle = PALETTE.terracotta;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3, 7);
+      ctx.stroke();
+
+      // Center teal-and-amber ceramic seal
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      ctx.fillStyle = PALETTE.jadeGlaze;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.amber;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  _drawShards(ctx, shards, t) {
+    for (const s of shards) {
+      if (s.collected) continue;
+      const bob = Math.sin(t * 2.8 + s.x * 0.03) * 6;
+      const sx = s.x;
+      const sy = s.y + bob;
+
+      // Halo
+      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
+      g.addColorStop(0, 'rgba(255, 227, 163, 0.55)');
+      g.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Diamond ceramic shard
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(Math.sin(t * 1.4 + s.y) * 0.12);
+      ctx.fillStyle = PALETTE.amberBright;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-10, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = PALETTE.amberWarm;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(4, -1);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-4, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawPlayer(ctx, p, t) {
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+    const scaleX = p.scaleX || 1;
+    const scaleY = p.scaleY || 1;
+
+    ctx.save();
+    ctx.translate(cx, p.y + p.h);
+    ctx.scale(scaleX, scaleY);
+
+    // Trailing teal scarf
+    const scarfDir = -p.facing;
+    const wave = Math.sin(t * 10 + p.x * 0.08) * 4;
+    ctx.strokeStyle = PALETTE.seafoamRim;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(scarfDir * 4, -p.h + 19);
+    ctx.quadraticCurveTo(scarfDir * 18, -p.h + 18 + wave, scarfDir * 24, -p.h + 26 - wave * 0.5);
+    ctx.stroke();
+
+    // Soft character ambient glow
+    const glow = ctx.createRadialGradient(0, -p.h / 2, 4, 0, -p.h / 2, 44);
+    glow.addColorStop(0, 'rgba(247, 181, 82, 0.28)');
+    glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, -p.h / 2, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Porcelain cloak/body
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.beginPath();
+    ctx.moveTo(-12, -2);
+    ctx.quadraticCurveTo(-14, -p.h + 18, -7, -p.h + 16);
+    ctx.lineTo(7, -p.h + 16);
+    ctx.quadraticCurveTo(14, -p.h + 18, 12, -2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = PALETTE.jadeGlaze;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Amber lantern core on chest
+    ctx.fillStyle = PALETTE.amberBright;
+    ctx.beginPath();
+    ctx.arc(p.facing * 4, -p.h * 0.44, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glazed helmet/head
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.beginPath();
+    ctx.arc(0, -p.h + 10, 10.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.terracotta;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Glowing eye slit
+    ctx.fillStyle = PALETTE.deepTeal;
+    ctx.fillRect(p.facing * 3 - 4, -p.h + 7.5, 8, 5);
+    ctx.fillStyle = PALETTE.amberBright;
+    ctx.beginPath();
+    ctx.arc(p.facing * 4.5, -p.h + 10, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawParticles(ctx, particles) {
+    for (const pt of particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.globalAlpha = alpha * pt.alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  _drawAtmosphereOverlay(ctx, level, t) {
+    // Deep teal edge vignette for cinematic framing
+    const vig = ctx.createRadialGradient(
+      WORLD.WIDTH / 2,
+      WORLD.HEIGHT / 2,
+      WORLD.WIDTH * 0.28,
+      WORLD.WIDTH / 2,
+      WORLD.HEIGHT / 2,
+      WORLD.WIDTH * 0.68
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(3, 10, 13, 0.56)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+  }
+}

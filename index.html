@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ceramic Aperture — Ancient Temple Foundation</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="temple-shell">
+    <div class="canvas-stage" id="canvas-stage">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="Ceramic Aperture game canvas"></canvas>
+
+      <header class="hud" id="hud" aria-hidden="true">
+        <div class="hud-group">
+          <span class="hud-label" id="hud-room">I · Sunlit Kiln Atrium</span>
+          <span class="hud-divider"></span>
+          <span class="hud-metric">
+            <span class="shard-icon"></span>
+            <span id="hud-shards">0 / 3</span>
+          </span>
+        </div>
+        <div class="hud-group hud-actions">
+          <span class="hud-hint">Move <kbd>A</kbd><kbd>D</kbd> · Jump <kbd>W</kbd>/<kbd>Space</kbd> · Reset <kbd>R</kbd></span>
+          <button type="button" class="icon-btn" id="btn-pause" title="Pause (Esc)" aria-label="Pause game">II</button>
+        </div>
+      </header>
+
+      <div class="overlay" id="overlay-title">
+        <div class="ceramic-plaque">
+          <div class="aperture-emblem" aria-hidden="true">
+            <span class="emblem-ring emblem-outer"></span>
+            <span class="emblem-ring emblem-inner"></span>
+            <span class="emblem-core"></span>
+          </div>
+          <h1 class="title">Ceramic Aperture</h1>
+          <p class="subtitle">An ancient temple of deep teal glaze and warm amber light.</p>
+          <button type="button" class="btn-amber" id="btn-start">Enter the Temple</button>
+          <p class="controls-note">A/D or Arrows to move · Space/W/Up to jump · Push ceramic blocks onto glowing plates</p>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="overlay-pause">
+        <div class="ceramic-plaque plaque-compact">
+          <h2 class="overlay-heading">Sanctuary Paused</h2>
+          <div class="btn-row">
+            <button type="button" class="btn-amber" id="btn-resume">Resume</button>
+            <button type="button" class="btn-teal" id="btn-restart">Restart Room</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="overlay-victory">
+        <div class="ceramic-plaque plaque-compact">
+          <div class="aperture-emblem emblem-lit" aria-hidden="true">
+            <span class="emblem-ring emblem-outer"></span>
+            <span class="emblem-ring emblem-inner"></span>
+            <span class="emblem-core"></span>
+          </div>
+          <h2 class="overlay-heading">Aperture Awakened</h2>
+          <p class="subtitle" id="victory-text">The ancient kiln resonates once more.</p>
+          <div class="btn-row">
+            <button type="button" class="btn-amber" id="btn-replay">Play Again</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

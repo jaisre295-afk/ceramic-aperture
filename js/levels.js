@@ -1,0 +1,104 @@
+/**
+ * Level definitions for Ceramic Aperture.
+ * Each room is designed on the 1280x720 logical canvas and can be extended
+ * with additional puzzle elements (plates, doors, blocks, shards, lanterns).
+ */
+export const LEVELS = [
+  {
+    id: 'kiln-atrium',
+    name: 'I · Sunlit Kiln Atrium',
+    spawn: { x: 118, y: 540 },
+    portal: { x: 1120, y: 274, r: 54 },
+    platforms: [
+      // Outer boundary floor & walls
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+
+      // Stepped ceramic dais & mid platforms
+      { x: 165, y: 526, w: 170, h: 30, style: 'terrace' },
+      { x: 380, y: 454, w: 230, h: 30, style: 'terrace' },
+      { x: 675, y: 516, w: 210, h: 30, style: 'terrace' },
+      { x: 965, y: 388, w: 280, h: 36, style: 'altar' },
+
+      // Upper alcove ledge
+      { x: 450, y: 304, w: 170, h: 26, style: 'terrace' },
+    ],
+    blocks: [
+      { id: 'urn-1', x: 520, y: 580, w: 50, h: 52 },
+    ],
+    plates: [
+      { id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true },
+    ],
+    shards: [
+      { id: 's1', x: 250, y: 472 },
+      { id: 's2', x: 535, y: 248 },
+      { id: 's3', x: 780, y: 462 },
+    ],
+    lanterns: [
+      { x: 240, y: 126, chain: 126, radius: 220 },
+      { x: 640, y: 98, chain: 98, radius: 280 },
+      { x: 1090, y: 118, chain: 118, radius: 250 },
+    ],
+    columns: [
+      { x: 140, w: 54 },
+      { x: 430, w: 46 },
+      { x: 840, w: 46 },
+      { x: 1110, w: 56 },
+    ],
+  },
+  {
+    id: 'celadon-aqueduct',
+    name: 'II · Celadon Aqueduct',
+    spawn: { x: 104, y: 540 },
+    portal: { x: 1115, y: 196, r: 54 },
+    platforms: [
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+
+      { x: 150, y: 518, w: 150, h: 28, style: 'terrace' },
+      { x: 350, y: 422, w: 180, h: 28, style: 'terrace' },
+      { x: 585, y: 492, w: 190, h: 30, style: 'terrace' },
+      { x: 810, y: 392, w: 170, h: 28, style: 'terrace' },
+      { x: 1005, y: 308, w: 240, h: 34, style: 'altar' },
+    ],
+    blocks: [
+      { id: 'urn-2', x: 640, y: 440, w: 50, h: 52 },
+    ],
+    plates: [
+      { id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true },
+    ],
+    shards: [
+      { id: 'c1', x: 440, y: 366 },
+      { id: 'c2', x: 680, y: 290 },
+      { id: 'c3', x: 895, y: 336 },
+    ],
+    lanterns: [
+      { x: 310, y: 112, chain: 112, radius: 240 },
+      { x: 740, y: 90, chain: 90, radius: 260 },
+      { x: 1105, y: 92, chain: 92, radius: 240 },
+    ],
+    columns: [
+      { x: 220, w: 48 },
+      { x: 560, w: 52 },
+      { x: 920, w: 48 },
+    ],
+  },
+];
+
+export function cloneLevel(levelIndex) {
+  const src = LEVELS[levelIndex % LEVELS.length];
+  return {
+    id: src.id,
+    name: src.name,
+    spawn: { ...src.spawn },
+    portal: { ...src.portal, openAmount: 0 },
+    platforms: src.platforms.map((p) => ({ ...p })),
+    blocks: src.blocks.map((b) => ({ ...b, vx: 0, vy: 0, onGround: false })),
+    plates: src.plates.map((p) => ({ ...p, pressed: false, pressAmount: 0 })),
+    shards: src.shards.map((s) => ({ ...s, collected: false })),
+    lanterns: src.lanterns.map((l) => ({ ...l })),
+    columns: src.columns.map((c) => ({ ...c })),
+  };
+}
