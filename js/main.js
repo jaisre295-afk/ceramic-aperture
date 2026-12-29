@@ -49,8 +49,15 @@ function updateApertureReadout() {
   const d = Number(irisDial.value);
   irisFocusVal.textContent = `${f}%`;
   irisDialVal.textContent = `${d}°`;
-  const aligned = Math.abs(f - 70) <= 8 && Math.abs(d - 180) <= 18;
-  const near = !aligned && Math.abs(f - 70) <= 18 && Math.abs(d - 180) <= 36;
+  const target =
+    typeof game !== 'undefined' && game.state && game.state.level && game.state.level.resonanceTarget
+      ? game.state.level.resonanceTarget
+      : { focus: 70, angle: 180 };
+  const fDiff = Math.abs(f - target.focus);
+  const rawADiff = Math.abs(d - target.angle) % 360;
+  const aDiff = Math.min(rawADiff, 360 - rawADiff);
+  const aligned = fDiff <= 8 && aDiff <= 18;
+  const near = !aligned && fDiff <= 18 && aDiff <= 36;
   apertureControls.classList.toggle('aligned', aligned);
   apertureControls.dataset.state = aligned ? 'resonant' : near ? 'near' : 'dim';
   if (typeof game !== 'undefined' && game.state && game.state.level) {
@@ -108,19 +115,29 @@ const game = new Game({
     }
   },
   onModeChange: syncOverlay,
+  onProgressChange: () => {
+    if (typeof buildLevelSelect === 'function') buildLevelSelect();
+    if (typeof updateApertureReadout === 'function') updateApertureReadout();
+  },
 });
 
 function buildLevelSelect() {
   levelGrid.innerHTML = '';
   LEVELS.forEach((lvl, idx) => {
+    const unlocked = game.progression.isChamberUnlocked(idx);
+    const cleared = game.progression.isChamberCleared(lvl.id);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'level-card';
-    card.innerHTML = `<span>${lvl.name}</span><small>${lvl.shards.length} Shards</small>`;
-    card.addEventListener('click', () => {
-      game.loadLevel(idx);
-      game.setMode('playing');
-    });
+    card.className = `level-card${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`;
+    card.disabled = !unlocked;
+    const statusText = cleared ? 'Cleared' : unlocked ? `${lvl.shards.length} Shards` : 'Locked';
+    card.innerHTML = `<span>${lvl.name}</span><small>${statusText}</small>`;
+    if (unlocked) {
+      card.addEventListener('click', () => {
+        game.loadLevel(idx);
+        game.setMode('playing');
+      });
+    }
     levelGrid.appendChild(card);
   });
 }
@@ -196,7 +213,10 @@ function buildSkinGrid() {
 }
 
 btnStart.addEventListener('click', () => game.startGame());
-btnLevels.addEventListener('click', () => showMenuPanel(panelLevels));
+btnLevels.addEventListener('click', () => {
+  buildLevelSelect();
+  showMenuPanel(panelLevels);
+});
 btnSkins.addEventListener('click', () => {
   buildSkinGrid();
   showMenuPanel(panelSkins);

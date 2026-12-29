@@ -18,11 +18,12 @@ import { updateCollectibles } from './collectibles.js';
  * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
  */
 export class Game {
-  constructor({ renderer, input, onHudUpdate, onModeChange }) {
+  constructor({ renderer, input, onHudUpdate, onModeChange, onProgressChange }) {
     this.renderer = renderer;
     this.input = input;
     this.onHudUpdate = onHudUpdate || (() => {});
     this.onModeChange = onModeChange || (() => {});
+    this.onProgressChange = onProgressChange || (() => {});
 
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
@@ -153,6 +154,7 @@ export class Game {
     this.powers.reset();
     this._seedAmbientMotes();
     this._emitHud();
+    this.onProgressChange();
   }
 
   _emitHud() {
@@ -276,7 +278,10 @@ export class Game {
       },
     });
     this.enemies.update(level, player, dt, {
-      onPlayerHit: () => this.restartLevel(),
+      onPlayerHit: () => {
+        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
+        this.retryFromCheckpoint();
+      },
     });
     this.bosses.update(dt, player, {
       onPlayerHit: () => {
@@ -310,8 +315,12 @@ export class Game {
     if (enteredPortal) {
       this.progression.markChamberCleared(level.id);
       if (this.chambers.hasNext()) {
-        this.loadLevel(this.chambers.currentIndex + 1);
+        const nextIndex = this.chambers.currentIndex + 1;
+        this.progression.unlockChamber(nextIndex);
+        this.onProgressChange();
+        this.loadLevel(nextIndex);
       } else {
+        this.onProgressChange();
         this.setMode('victory');
       }
     }

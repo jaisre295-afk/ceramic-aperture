@@ -748,3 +748,30 @@ body.reduced-motion .iris-pulse {
   border-color: rgba(168, 211, 212, 0.3);
   color: var(--ivory-muted);
 }
+
+/* === Chamber Unlock States === */
+.level-card.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: rgba(168, 211, 212, 0.16);
+  filter: grayscale(0.45);
+}
+
+.level-card.locked:hover {
+  transform: none;
+  border-color: rgba(168, 211, 212, 0.16);
+  background: rgba(11, 34, 40, 0.82);
+}
+
+.level-card.locked small {
+  color: var(--ivory-muted);
+}
+
+.level-card.cleared {
+  border-color: rgba(247, 181, 82, 0.72);
+  background: rgba(22, 58, 66, 0.92);
+}
+
+.level-card.cleared small {
+  color: #ffe3a3;
+}
