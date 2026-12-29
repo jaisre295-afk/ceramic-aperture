@@ -713,31 +713,56 @@ export class Renderer {
       ctx.arc(sx, sy, 28, 0, Math.PI * 2);
       ctx.fill();
 
-      // Diamond ceramic shard
+      // Draw by collectible kind: 'coin' | 'relic' | 'treasure' | default shard
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.rotate(Math.sin(t * 1.4 + s.y) * 0.12);
-      ctx.fillStyle = PALETTE.amberBright;
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(10, 0);
-      ctx.lineTo(0, 14);
-      ctx.lineTo(-10, 0);
-      ctx.closePath();
-      ctx.fill();
+      if (s.kind === 'coin') {
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.amberWarm;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#8c4813';
+        ctx.fillRect(-2, -4, 4, 8);
+      } else if (s.kind === 'treasure') {
+        ctx.fillStyle = PALETTE.terracotta;
+        ctx.beginPath();
+        ctx.roundRect(-12, -8, 24, 16, 4);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.goldInlay;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.fillRect(-12, -2, 24, 4);
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.rotate(Math.sin(t * 1.4 + s.y) * 0.12);
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(-10, 0);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = PALETTE.amberWarm;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+        ctx.strokeStyle = PALETTE.amberWarm;
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-      ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.lineTo(4, -1);
-      ctx.lineTo(0, 2);
-      ctx.lineTo(-4, -1);
-      ctx.closePath();
-      ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(4, -1);
+        ctx.lineTo(0, 2);
+        ctx.lineTo(-4, -1);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
   }

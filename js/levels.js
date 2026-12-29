@@ -39,9 +39,9 @@ export const LEVELS = [
       { id: 'cp-1b', x: 1015, y: 388 },
     ],
     shards: [
-      { id: 's1', x: 250, y: 472 },
-      { id: 's2', x: 535, y: 248 },
-      { id: 's3', x: 780, y: 462 },
+      { id: 's1', x: 250, y: 472, kind: 'coin' },
+      { id: 's2', x: 535, y: 248, kind: 'relic' },
+      { id: 's3', x: 780, y: 462, kind: 'treasure' },
     ],
     lanterns: [
       { x: 240, y: 126, chain: 126, radius: 220 },
@@ -86,9 +86,9 @@ export const LEVELS = [
       { id: 'cp-2b', x: 1035, y: 308 },
     ],
     shards: [
-      { id: 'c1', x: 440, y: 366 },
-      { id: 'c2', x: 680, y: 290 },
-      { id: 'c3', x: 895, y: 336 },
+      { id: 'c1', x: 440, y: 366, kind: 'coin' },
+      { id: 'c2', x: 680, y: 290, kind: 'relic' },
+      { id: 'c3', x: 895, y: 336, kind: 'treasure' },
     ],
     lanterns: [
       { x: 310, y: 112, chain: 112, radius: 240 },

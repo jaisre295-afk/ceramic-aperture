@@ -191,9 +191,9 @@ const LEVELS = [
       { id: 'cp-1b', x: 1015, y: 388 },
     ],
     shards: [
-      { id: 's1', x: 250, y: 472 },
-      { id: 's2', x: 535, y: 248 },
-      { id: 's3', x: 780, y: 462 },
+      { id: 's1', x: 250, y: 472, kind: 'coin' },
+      { id: 's2', x: 535, y: 248, kind: 'relic' },
+      { id: 's3', x: 780, y: 462, kind: 'treasure' },
     ],
     lanterns: [
       { x: 240, y: 126, chain: 126, radius: 220 },
@@ -238,9 +238,9 @@ const LEVELS = [
       { id: 'cp-2b', x: 1035, y: 308 },
     ],
     shards: [
-      { id: 'c1', x: 440, y: 366 },
-      { id: 'c2', x: 680, y: 290 },
-      { id: 'c3', x: 895, y: 336 },
+      { id: 'c1', x: 440, y: 366, kind: 'coin' },
+      { id: 'c2', x: 680, y: 290, kind: 'relic' },
+      { id: 'c3', x: 895, y: 336, kind: 'treasure' },
     ],
     lanterns: [
       { x: 310, y: 112, chain: 112, radius: 240 },
@@ -1820,31 +1820,56 @@ class Renderer {
       ctx.arc(sx, sy, 28, 0, Math.PI * 2);
       ctx.fill();
 
-      // Diamond ceramic shard
+      // Draw by collectible kind: 'coin' | 'relic' | 'treasure' | default shard
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.rotate(Math.sin(t * 1.4 + s.y) * 0.12);
-      ctx.fillStyle = PALETTE.amberBright;
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(10, 0);
-      ctx.lineTo(0, 14);
-      ctx.lineTo(-10, 0);
-      ctx.closePath();
-      ctx.fill();
+      if (s.kind === 'coin') {
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.amberWarm;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#8c4813';
+        ctx.fillRect(-2, -4, 4, 8);
+      } else if (s.kind === 'treasure') {
+        ctx.fillStyle = PALETTE.terracotta;
+        ctx.beginPath();
+        ctx.roundRect(-12, -8, 24, 16, 4);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.goldInlay;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.fillRect(-12, -2, 24, 4);
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.rotate(Math.sin(t * 1.4 + s.y) * 0.12);
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(-10, 0);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = PALETTE.amberWarm;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+        ctx.strokeStyle = PALETTE.amberWarm;
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-      ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.lineTo(4, -1);
-      ctx.lineTo(0, 2);
-      ctx.lineTo(-4, -1);
-      ctx.closePath();
-      ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(4, -1);
+        ctx.lineTo(0, 2);
+        ctx.lineTo(-4, -1);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
