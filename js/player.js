@@ -79,10 +79,28 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
     }
   }
 
-  applyGravity(player, dt, gravityMult);
-  resolveEntityX(player, level.platforms, level.blocks, dt);
+  const activePlatforms = level.platforms.filter((p) => p.solid !== false);
 
-  const solids = [...level.platforms, ...level.blocks];
+  // Carry the player smoothly when standing on a moving ceramic platform
+  if (player.onGround) {
+    for (const p of activePlatforms) {
+      if (p.type !== 'moving') continue;
+      const onTop =
+        Math.abs(player.y + player.h - p.y) <= 4 &&
+        player.x + player.w > p.x + 2 &&
+        player.x < p.x + p.w - 2;
+      if (onTop) {
+        player.x += p.dx || 0;
+        player.y += p.dy || 0;
+        break;
+      }
+    }
+  }
+
+  applyGravity(player, dt, gravityMult);
+  resolveEntityX(player, activePlatforms, level.blocks, dt);
+
+  const solids = [...activePlatforms, ...level.blocks];
   const { landed } = resolveEntityY(player, solids, dt);
   if (landed) {
     player.scaleX = 1.18;

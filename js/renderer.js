@@ -393,9 +393,24 @@ export class Renderer {
         continue;
       }
 
+      ctx.save();
+      ctx.globalAlpha = p.alpha ?? 1;
+      if (p.shake) {
+        ctx.translate(p.shake, 0);
+      }
+
       // Main glazed ceramic body
       const bodyGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-      bodyGrad.addColorStop(0, p.style === 'altar' ? '#255e6a' : '#1b4954');
+      bodyGrad.addColorStop(
+        0,
+        p.type === 'moving'
+          ? '#2a6f7c'
+          : p.type === 'disappearing'
+            ? '#335d66'
+            : p.style === 'altar'
+              ? '#255e6a'
+              : '#1b4954'
+      );
       bodyGrad.addColorStop(1, '#0a1f25');
       ctx.fillStyle = bodyGrad;
       ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -448,6 +463,8 @@ export class Renderer {
       // Soft bottom shadow
       ctx.fillStyle = 'rgba(4, 12, 15, 0.45)';
       ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
+
+      ctx.restore();
     }
   }
 

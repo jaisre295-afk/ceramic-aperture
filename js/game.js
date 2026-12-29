@@ -5,7 +5,7 @@ import { ProgressionSystem } from './progression.js';
 import { EnemySystem } from './enemies.js';
 import { BossSystem } from './bosses.js';
 import { InteractionSystem } from './interactions.js';
-import { stepBlocks } from './physics.js';
+import { stepBlocks, stepPlatforms } from './physics.js';
 import { updatePlayer } from './player.js';
 import { updatePlates, isPortalUnlocked, updatePortal } from './puzzles.js';
 import { updateCollectibles } from './collectibles.js';
@@ -171,7 +171,8 @@ export class Game {
     this.state.time += dt;
     this.input.update(dt);
 
-    // Core movement & physics
+    // Core platform, movement & physics
+    stepPlatforms(level.platforms, this.state.time);
     updatePlayer(player, level, this.input, dt, { onBurst });
     stepBlocks(level.blocks, level.platforms, dt);
 

@@ -146,18 +146,66 @@ export function resolveEntityY(entity, solids, dt) {
  * Step gravity and vertical collision for all movable ceramic blocks.
  */
 export function stepBlocks(blocks, platforms, dt) {
+  const activePlatforms = platforms.filter((p) => p.solid !== false);
   for (const b of blocks) {
     applyGravity(b, dt);
     b.y += b.vy * dt;
     b.onGround = false;
 
-    for (const plat of platforms) {
+    for (const plat of activePlatforms) {
       if (!aabbOverlap(b, plat)) continue;
       if (b.vy > 0) {
         b.y = plat.y - b.h;
         b.vy = 0;
         b.onGround = true;
       }
+    }
+  }
+}
+
+/**
+ * Update moving and disappearing ceramic platforms smoothly each fixed tick.
+ */
+export function stepPlatforms(platforms, time) {
+  for (const p of platforms) {
+    if (p.type === 'moving') {
+      const prevX = p.x;
+      const prevY = p.y;
+      const wave = Math.sin(time * (p.speed || 1) + (p.phase || 0));
+      p.x = (p.baseX ?? p.x) + (p.moveX || 0) * wave;
+      p.y = (p.baseY ?? p.y) + (p.moveY || 0) * wave;
+      p.dx = p.x - prevX;
+      p.dy = p.y - prevY;
+      p.solid = true;
+      p.alpha = 1;
+      p.shake = 0;
+    } else if (p.type === 'disappearing') {
+      const cycle = p.cycle || 5;
+      const t = (time + (p.phase || 0)) % cycle;
+      const ratio = t / cycle;
+      p.dx = 0;
+      p.dy = 0;
+
+      if (ratio < 0.56) {
+        p.solid = true;
+        p.alpha = 1;
+        p.shake = 0;
+      } else if (ratio < 0.72) {
+        // Warning tremble before vanishing
+        p.solid = true;
+        p.alpha = 0.75 + 0.25 * Math.sin(time * 36);
+        p.shake = Math.sin(time * 48) * 2.2;
+      } else {
+        p.solid = false;
+        p.alpha = 0.16;
+        p.shake = 0;
+      }
+    } else {
+      p.dx = 0;
+      p.dy = 0;
+      p.solid = true;
+      p.alpha = 1;
+      p.shake = 0;
     }
   }
 }

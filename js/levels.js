@@ -17,12 +17,12 @@ export const LEVELS = [
 
       // Stepped ceramic dais & mid platforms
       { x: 165, y: 526, w: 170, h: 30, style: 'terrace' },
-      { x: 380, y: 454, w: 230, h: 30, style: 'terrace' },
-      { x: 675, y: 516, w: 210, h: 30, style: 'terrace' },
+      { x: 380, y: 454, w: 210, h: 30, style: 'terrace', type: 'moving', moveX: 52, moveY: 0, speed: 1.15, phase: 0 },
+      { x: 675, y: 516, w: 200, h: 30, style: 'terrace', type: 'disappearing', cycle: 5.2, phase: 0.4 },
       { x: 965, y: 388, w: 280, h: 36, style: 'altar' },
 
       // Upper alcove ledge
-      { x: 450, y: 304, w: 170, h: 26, style: 'terrace' },
+      { x: 450, y: 304, w: 170, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 38, speed: 1.0, phase: 1.2 },
     ],
     blocks: [
       { id: 'urn-1', x: 520, y: 580, w: 50, h: 52 },
@@ -94,7 +94,16 @@ export function cloneLevel(levelIndex) {
     name: src.name,
     spawn: { ...src.spawn },
     portal: { ...src.portal, openAmount: 0 },
-    platforms: src.platforms.map((p) => ({ ...p })),
+    platforms: src.platforms.map((p) => ({
+      ...p,
+      baseX: p.x,
+      baseY: p.y,
+      dx: 0,
+      dy: 0,
+      solid: true,
+      alpha: 1,
+      shake: 0,
+    })),
     blocks: src.blocks.map((b) => ({ ...b, vx: 0, vy: 0, onGround: false })),
     plates: src.plates.map((p) => ({ ...p, pressed: false, pressAmount: 0 })),
     shards: src.shards.map((s) => ({ ...s, collected: false })),
