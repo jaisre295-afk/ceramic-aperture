@@ -269,6 +269,52 @@ const LEVELS = [
       { x: 920, w: 48 },
     ],
   },
+  {
+    id: 'kiln-warden-sanctuary',
+    name: 'III Â· Kiln Warden Sanctuary',
+    spawn: { x: 110, y: 540 },
+    portal: { x: 1140, y: 530, r: 54 },
+    platforms: [
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 210, y: 492, w: 150, h: 26, style: 'terrace' },
+      { x: 920, y: 492, w: 150, h: 26, style: 'terrace' },
+    ],
+    blocks: [],
+    plates: [],
+    hazards: [],
+    checkpoints: [
+      { id: 'cp-3a', x: 180, y: 632 },
+    ],
+    gates: [],
+    enemies: [],
+    boss: {
+      id: 'kiln-warden',
+      name: 'The Kiln Warden',
+      x: 680,
+      y: 548,
+      w: 74,
+      h: 84,
+      minX: 340,
+      maxX: 960,
+      speed: 115,
+      maxHp: 100,
+    },
+    shards: [
+      { id: 'b1', x: 285, y: 438, kind: 'coin' },
+      { id: 'b2', x: 995, y: 438, kind: 'relic' },
+    ],
+    lanterns: [
+      { x: 280, y: 110, chain: 110, radius: 260 },
+      { x: 640, y: 84, chain: 84, radius: 320 },
+      { x: 1000, y: 110, chain: 110, radius: 260 },
+    ],
+    columns: [
+      { x: 180, w: 50 },
+      { x: 1050, w: 50 },
+    ],
+  },
 ];
 function cloneLevel(levelIndex) {
   const src = LEVELS[levelIndex % LEVELS.length];
@@ -903,9 +949,13 @@ class EnemySystem {
 
 
   // --- bosses.js ---
+
 /**
- * Reusable boss encounter system supporting phase-based state machines.
- * Rooms without a boss return cleanly with no overhead.
+ * Reusable boss battle framework supporting:
+ *  - Health & phase transitions
+ *  - Configurable patrol / lunge movement patterns
+ *  - Jump-stomp damage detection & player contact hits
+ *  - Victory animations & progression callbacks
  */
 class BossSystem {
   constructor() {
@@ -924,10 +974,19 @@ class BossSystem {
 
     this.activeBoss = {
       ...bossConfig,
+      baseX: bossConfig.x,
+      baseY: bossConfig.y,
+      w: bossConfig.w ?? 72,
+      h: bossConfig.h ?? 82,
+      maxHp: bossConfig.maxHp ?? 100,
       hp: bossConfig.maxHp ?? 100,
+      dir: bossConfig.dir ?? -1,
+      speed: bossConfig.speed ?? 120,
+      hurtTimer: 0,
+      defeatTimer: 0,
       defeated: false,
     };
-    this.phase = bossConfig.initialPhase ?? 'intro';
+    this.phase = bossConfig.initialPhase ?? 'patrol';
     this.phaseTimer = 0;
   }
 
@@ -937,23 +996,61 @@ class BossSystem {
   }
 
   damage(amount) {
-    if (!this.activeBoss || this.activeBoss.defeated) return false;
+    if (!this.activeBoss || this.activeBoss.defeated || this.activeBoss.hurtTimer > 0) return false;
     this.activeBoss.hp = Math.max(0, this.activeBoss.hp - amount);
+    this.activeBoss.hurtTimer = 0.45;
     if (this.activeBoss.hp === 0) {
       this.activeBoss.defeated = true;
+      this.activeBoss.defeatTimer = 1.2;
       this.phase = 'defeated';
       return true;
+    }
+    if (this.activeBoss.hp <= this.activeBoss.maxHp * 0.5) {
+      this.phase = 'enraged';
     }
     return false;
   }
 
-  update(dt, { onDefeated } = {}) {
-    if (!this.activeBoss || this.activeBoss.defeated) return;
+  update(dt, player, { onPlayerHit, onBossHit, onDefeated } = {}) {
+    const boss = this.activeBoss;
+    if (!boss) return;
+
+    if (boss.hurtTimer > 0) {
+      boss.hurtTimer = Math.max(0, boss.hurtTimer - dt);
+    }
+
+    if (boss.defeated) {
+      if (boss.defeatTimer > 0) {
+        boss.defeatTimer = Math.max(0, boss.defeatTimer - dt);
+        if (boss.defeatTimer === 0 && onDefeated) {
+          onDefeated(boss);
+        }
+      }
+      return;
+    }
+
     this.phaseTimer += dt;
-    if (this.activeBoss.hp <= 0 && onDefeated) {
-      this.activeBoss.defeated = true;
-      this.phase = 'defeated';
-      onDefeated(this.activeBoss);
+    const speedMult = this.phase === 'enraged' ? 1.55 : 1;
+    boss.x += boss.speed * speedMult * boss.dir * dt;
+    if (boss.x <= boss.minX) {
+      boss.x = boss.minX;
+      boss.dir = 1;
+    } else if (boss.x + boss.w >= boss.maxX) {
+      boss.x = boss.maxX - boss.w;
+      boss.dir = -1;
+    }
+    boss.y = boss.baseY + Math.sin(this.phaseTimer * (this.phase === 'enraged' ? 6 : 3)) * 8;
+
+    if (!player || !aabbOverlap(player, boss)) return;
+
+    // Player stomps the boss from above
+    const playerBottom = player.y + player.h;
+    if (player.vy > 0 && playerBottom - boss.y < 28) {
+      player.vy = -520;
+      const killed = this.damage(25);
+      if (onBossHit) onBossHit(boss, killed);
+    } else if (onPlayerHit && boss.hurtTimer <= 0) {
+      onPlayerHit(boss);
     }
   }
 }
@@ -1206,12 +1303,18 @@ class Renderer {
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
     this._drawEnemies(ctx, level.enemies, t);
+    this._drawBoss(ctx, state.boss, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
 
     // Five layered atmospheric fog planes + embers + vignette
     this._drawAtmosphereOverlay(ctx, level, t, parallaxOffset);
+
+    // Boss health bar overlay in screen space
+    if (state.boss && !state.boss.defeated) {
+      this._drawBossHud(ctx, state.boss);
+    }
 
     // Smooth retry fade overlay
     if (state.fadeAlpha && state.fadeAlpha > 0.01) {
@@ -2020,6 +2123,81 @@ class Renderer {
     }
   }
 
+  _drawBoss(ctx, boss, t) {
+    if (!boss || (boss.defeated && boss.defeatTimer <= 0)) return;
+    ctx.save();
+    if (boss.defeated) {
+      ctx.globalAlpha = Math.max(0, boss.defeatTimer / 1.2);
+    } else if (boss.hurtTimer > 0) {
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 40);
+    }
+
+    const cx = boss.x + boss.w / 2;
+    const cy = boss.y + boss.h / 2;
+
+    // Warm boss aura
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 78);
+    g.addColorStop(0, 'rgba(247, 152, 68, 0.35)');
+    g.addColorStop(1, 'rgba(140, 48, 22, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ornate ceramic colossus body
+    ctx.fillStyle = '#5c2817';
+    ctx.beginPath();
+    ctx.roundRect(boss.x, boss.y, boss.w, boss.h, 16);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldInlay;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Crowned iris crest
+    ctx.fillStyle = PALETTE.amberBright;
+    ctx.beginPath();
+    ctx.arc(cx, boss.y + 28, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1b0d08';
+    ctx.beginPath();
+    ctx.arc(cx + boss.dir * 3, boss.y + 28, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawBossHud(ctx, boss) {
+    const barW = 360;
+    const barH = 14;
+    const bx = (WORLD.WIDTH - barW) / 2;
+    const by = 58;
+    const ratio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 19, 23, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(bx - 6, by - 6, barW + 12, barH + 12, 999);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(247, 181, 82, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW, barH, 999);
+    ctx.fill();
+
+    const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
+    grad.addColorStop(0, '#cf5a3a');
+    grad.addColorStop(1, '#f7b552');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW * ratio, barH, 999);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.font = '12px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(boss.name.toUpperCase(), WORLD.WIDTH / 2, by - 12);
+    ctx.restore();
+  }
+
   _drawPlayer(ctx, p, t) {
     const cx = p.x + p.w / 2;
     const state = p.animState || 'idle';
@@ -2550,7 +2728,14 @@ class Game {
     this.enemies.update(level, player, dt, {
       onPlayerHit: () => this.restartLevel(),
     });
-    this.bosses.update(dt, {
+    this.bosses.update(dt, player, {
+      onPlayerHit: () => {
+        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
+        this.retryFromCheckpoint();
+      },
+      onBossHit: (boss, killed) => {
+        this._spawnBurst(boss.x + boss.w / 2, boss.y + 18, killed ? 28 : 14, PALETTE.amberBright, 190);
+      },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
     });
 

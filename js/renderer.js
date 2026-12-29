@@ -64,12 +64,18 @@ export class Renderer {
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
     this._drawEnemies(ctx, level.enemies, t);
+    this._drawBoss(ctx, state.boss, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
 
     // Five layered atmospheric fog planes + embers + vignette
     this._drawAtmosphereOverlay(ctx, level, t, parallaxOffset);
+
+    // Boss health bar overlay in screen space
+    if (state.boss && !state.boss.defeated) {
+      this._drawBossHud(ctx, state.boss);
+    }
 
     // Smooth retry fade overlay
     if (state.fadeAlpha && state.fadeAlpha > 0.01) {
@@ -876,6 +882,81 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  _drawBoss(ctx, boss, t) {
+    if (!boss || (boss.defeated && boss.defeatTimer <= 0)) return;
+    ctx.save();
+    if (boss.defeated) {
+      ctx.globalAlpha = Math.max(0, boss.defeatTimer / 1.2);
+    } else if (boss.hurtTimer > 0) {
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 40);
+    }
+
+    const cx = boss.x + boss.w / 2;
+    const cy = boss.y + boss.h / 2;
+
+    // Warm boss aura
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 78);
+    g.addColorStop(0, 'rgba(247, 152, 68, 0.35)');
+    g.addColorStop(1, 'rgba(140, 48, 22, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ornate ceramic colossus body
+    ctx.fillStyle = '#5c2817';
+    ctx.beginPath();
+    ctx.roundRect(boss.x, boss.y, boss.w, boss.h, 16);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldInlay;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Crowned iris crest
+    ctx.fillStyle = PALETTE.amberBright;
+    ctx.beginPath();
+    ctx.arc(cx, boss.y + 28, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1b0d08';
+    ctx.beginPath();
+    ctx.arc(cx + boss.dir * 3, boss.y + 28, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawBossHud(ctx, boss) {
+    const barW = 360;
+    const barH = 14;
+    const bx = (WORLD.WIDTH - barW) / 2;
+    const by = 58;
+    const ratio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 19, 23, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(bx - 6, by - 6, barW + 12, barH + 12, 999);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(247, 181, 82, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW, barH, 999);
+    ctx.fill();
+
+    const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
+    grad.addColorStop(0, '#cf5a3a');
+    grad.addColorStop(1, '#f7b552');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW * ratio, barH, 999);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.font = '12px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(boss.name.toUpperCase(), WORLD.WIDTH / 2, by - 12);
+    ctx.restore();
   }
 
   _drawPlayer(ctx, p, t) {

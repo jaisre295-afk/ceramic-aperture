@@ -117,6 +117,52 @@ export const LEVELS = [
       { x: 920, w: 48 },
     ],
   },
+  {
+    id: 'kiln-warden-sanctuary',
+    name: 'III · Kiln Warden Sanctuary',
+    spawn: { x: 110, y: 540 },
+    portal: { x: 1140, y: 530, r: 54 },
+    platforms: [
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 210, y: 492, w: 150, h: 26, style: 'terrace' },
+      { x: 920, y: 492, w: 150, h: 26, style: 'terrace' },
+    ],
+    blocks: [],
+    plates: [],
+    hazards: [],
+    checkpoints: [
+      { id: 'cp-3a', x: 180, y: 632 },
+    ],
+    gates: [],
+    enemies: [],
+    boss: {
+      id: 'kiln-warden',
+      name: 'The Kiln Warden',
+      x: 680,
+      y: 548,
+      w: 74,
+      h: 84,
+      minX: 340,
+      maxX: 960,
+      speed: 115,
+      maxHp: 100,
+    },
+    shards: [
+      { id: 'b1', x: 285, y: 438, kind: 'coin' },
+      { id: 'b2', x: 995, y: 438, kind: 'relic' },
+    ],
+    lanterns: [
+      { x: 280, y: 110, chain: 110, radius: 260 },
+      { x: 640, y: 84, chain: 84, radius: 320 },
+      { x: 1000, y: 110, chain: 110, radius: 260 },
+    ],
+    columns: [
+      { x: 180, w: 50 },
+      { x: 1050, w: 50 },
+    ],
+  },
 ];
 
 export function cloneLevel(levelIndex) {

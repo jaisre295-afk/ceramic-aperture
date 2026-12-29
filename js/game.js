@@ -244,7 +244,14 @@ export class Game {
     this.enemies.update(level, player, dt, {
       onPlayerHit: () => this.restartLevel(),
     });
-    this.bosses.update(dt, {
+    this.bosses.update(dt, player, {
+      onPlayerHit: () => {
+        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
+        this.retryFromCheckpoint();
+      },
+      onBossHit: (boss, killed) => {
+        this._spawnBurst(boss.x + boss.w / 2, boss.y + 18, killed ? 28 : 14, PALETTE.amberBright, 190);
+      },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
     });
 
