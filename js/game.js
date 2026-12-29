@@ -6,6 +6,7 @@ import { EnemySystem } from './enemies.js';
 import { BossSystem } from './bosses.js';
 import { InteractionSystem } from './interactions.js';
 import { stepBlocks, stepPlatforms } from './physics.js';
+import { stepHazards, checkHazardCollision } from './hazards.js';
 import { updatePlayer } from './player.js';
 import { updatePlates, isPortalUnlocked, updatePortal } from './puzzles.js';
 import { updateCollectibles } from './collectibles.js';
@@ -171,10 +172,18 @@ export class Game {
     this.state.time += dt;
     this.input.update(dt);
 
-    // Core platform, movement & physics
+    // Core platform, hazard, movement & physics
     stepPlatforms(level.platforms, this.state.time);
+    stepHazards(level.hazards, this.state.time);
     updatePlayer(player, level, this.input, dt, { onBurst });
     stepBlocks(level.blocks, level.platforms, dt);
+
+    // Hazard collision reset
+    if (checkHazardCollision(level.hazards, player)) {
+      this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 16, PALETTE.terracotta, 180);
+      this.restartLevel();
+      return;
+    }
 
     // Collectibles & progression
     const collected = updateCollectibles(level, player, {

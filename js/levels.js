@@ -30,6 +30,10 @@ export const LEVELS = [
     plates: [
       { id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true },
     ],
+    hazards: [
+      { id: 'h-vent-1', type: 'ember_vent', x: 380, y: 632, w: 46, h: 12, plumeH: 108, cycle: 4.4, phase: 0.2 },
+      { id: 'h-spike-1', type: 'spike', x: 912, y: 614, w: 68, h: 18 },
+    ],
     shards: [
       { id: 's1', x: 250, y: 472 },
       { id: 's2', x: 535, y: 248 },
@@ -69,6 +73,10 @@ export const LEVELS = [
     plates: [
       { id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true },
     ],
+    hazards: [
+      { id: 'h-blade-1', type: 'blade', x: 525, y: 342, r: 18, moveX: 0, moveY: 56, speed: 1.9, phase: 0 },
+      { id: 'h-vent-2', type: 'ember_vent', x: 650, y: 632, w: 46, h: 12, plumeH: 118, cycle: 4.0, phase: 1.1 },
+    ],
     shards: [
       { id: 'c1', x: 440, y: 366 },
       { id: 'c2', x: 680, y: 290 },
@@ -106,6 +114,14 @@ export function cloneLevel(levelIndex) {
     })),
     blocks: src.blocks.map((b) => ({ ...b, vx: 0, vy: 0, onGround: false })),
     plates: src.plates.map((p) => ({ ...p, pressed: false, pressAmount: 0 })),
+    hazards: (src.hazards || []).map((h) => ({
+      ...h,
+      baseX: h.x,
+      baseY: h.y,
+      active: h.type !== 'ember_vent',
+      warning: false,
+      intensity: 0,
+    })),
     shards: src.shards.map((s) => ({ ...s, collected: false })),
     lanterns: src.lanterns.map((l) => ({ ...l })),
     columns: src.columns.map((c) => ({ ...c })),

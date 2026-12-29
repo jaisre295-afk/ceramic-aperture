@@ -57,6 +57,7 @@ export class Renderer {
     this._drawLanterns(ctx, level, t);
     this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
     this._drawPlatforms(ctx, level.platforms);
+    this._drawHazards(ctx, level.hazards, t);
     this._drawPlates(ctx, level.plates);
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
@@ -465,6 +466,102 @@ export class Renderer {
       ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
 
       ctx.restore();
+    }
+  }
+
+  _drawHazards(ctx, hazards, t) {
+    if (!hazards || hazards.length === 0) return;
+
+    for (const h of hazards) {
+      if (h.type === 'spike') {
+        const count = Math.max(2, Math.round(h.w / 17));
+        const step = h.w / count;
+        ctx.save();
+        for (let i = 0; i < count; i++) {
+          const sx = h.x + i * step;
+          ctx.fillStyle = '#d96b43';
+          ctx.beginPath();
+          ctx.moveTo(sx + 1, h.y + h.h);
+          ctx.lineTo(sx + step / 2, h.y);
+          ctx.lineTo(sx + step - 1, h.y + h.h);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#ffe3a3';
+          ctx.beginPath();
+          ctx.moveTo(sx + step / 2 - 2, h.y + 4);
+          ctx.lineTo(sx + step / 2, h.y);
+          ctx.lineTo(sx + step / 2 + 2, h.y + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (h.type === 'ember_vent') {
+        // Grate housing
+        ctx.fillStyle = '#3b241c';
+        ctx.fillRect(h.x - 4, h.y - 6, h.w + 8, 8);
+        ctx.fillStyle = h.warning || h.active ? '#ff9d42' : '#7a442a';
+        ctx.fillRect(h.x, h.y - 4, h.w, 4);
+
+        if (h.warning) {
+          // Clear pulsing danger glow before eruption
+          const pulse = 0.25 + 0.35 * Math.sin(t * 28);
+          const g = ctx.createLinearGradient(0, h.y, 0, h.y - 54);
+          g.addColorStop(0, `rgba(255, 130, 52, ${pulse})`);
+          g.addColorStop(1, 'rgba(255, 130, 52, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(h.x + 2, h.y - 54, h.w - 4, 54);
+        } else if (h.active) {
+          // Active ember flame column
+          const plumeH = h.plumeH || 110;
+          const wobble = Math.sin(t * 24 + h.x) * 4;
+          const fg = ctx.createLinearGradient(0, h.y, 0, h.y - plumeH);
+          fg.addColorStop(0, 'rgba(255, 240, 190, 0.92)');
+          fg.addColorStop(0.45, 'rgba(247, 138, 48, 0.8)');
+          fg.addColorStop(1, 'rgba(200, 62, 32, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.moveTo(h.x + 2, h.y);
+          ctx.lineTo(h.x + h.w / 2 + wobble, h.y - plumeH);
+          ctx.lineTo(h.x + h.w - 2, h.y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (h.type === 'blade') {
+        const r = h.r || 18;
+        ctx.save();
+        // Subtle danger track
+        ctx.strokeStyle = 'rgba(217, 107, 67, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(h.baseX - (h.moveX || 0), h.baseY - (h.moveY || 0));
+        ctx.lineTo(h.baseX + (h.moveX || 0), h.baseY + (h.moveY || 0));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.translate(h.x, h.y);
+        ctx.rotate(t * 5.2);
+        ctx.fillStyle = '#cf5a3a';
+        for (let i = 0; i < 8; i++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.beginPath();
+          ctx.moveTo(-4, -r + 4);
+          ctx.lineTo(0, -r - 4);
+          ctx.lineTo(4, -r + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#2d1c16';
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe3a3';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
