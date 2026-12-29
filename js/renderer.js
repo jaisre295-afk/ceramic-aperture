@@ -64,7 +64,11 @@ export class Renderer {
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
     this._drawEnemies(ctx, level.enemies, t);
+    for (const mini of state.miniBosses || []) {
+      this._drawBoss(ctx, mini, t);
+    }
     this._drawBoss(ctx, state.boss, t);
+    this._drawBossProjectiles(ctx, state.bossProjectiles, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
@@ -888,42 +892,145 @@ export class Renderer {
     if (!boss || (boss.defeated && boss.defeatTimer <= 0)) return;
     ctx.save();
     if (boss.defeated) {
-      ctx.globalAlpha = Math.max(0, boss.defeatTimer / 1.2);
+      ctx.globalAlpha = Math.max(0, boss.defeatTimer / 1.25);
     } else if (boss.hurtTimer > 0) {
-      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 40);
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 42);
     }
 
     const cx = boss.x + boss.w / 2;
     const cy = boss.y + boss.h / 2;
+    const design = boss.design || 'warden';
 
-    // Warm boss aura
-    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 78);
-    g.addColorStop(0, 'rgba(247, 152, 68, 0.35)');
-    g.addColorStop(1, 'rgba(140, 48, 22, 0)');
+    // Telegraph windup glow when charging
+    const auraColor =
+      boss.windupTimer > 0
+        ? 'rgba(255, 110, 60, 0.55)'
+        : design === 'serpent' || design === 'golem'
+          ? 'rgba(79, 175, 180, 0.32)'
+          : 'rgba(247, 152, 68, 0.35)';
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 82);
+    g.addColorStop(0, auraColor);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 82, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ornate ceramic colossus body
-    ctx.fillStyle = '#5c2817';
-    ctx.beginPath();
-    ctx.roundRect(boss.x, boss.y, boss.w, boss.h, 16);
-    ctx.fill();
+    // Color theme per boss archetype
+    const bodyColors = {
+      warden: '#5c2817',
+      serpent: '#19545e',
+      bull: '#6e2318',
+      mask: '#ece2cd',
+      golem: '#1c4d52',
+      weaver: '#7c4b18',
+      djinn: '#242938',
+      hydra: '#612d21',
+      automaton: '#d8ccb2',
+      iris_sovereign: '#183d46',
+    };
+    ctx.fillStyle = bodyColors[design] || '#5c2817';
     ctx.strokeStyle = PALETTE.goldInlay;
     ctx.lineWidth = 3;
-    ctx.stroke();
 
-    // Crowned iris crest
-    ctx.fillStyle = PALETTE.amberBright;
+    if (design === 'serpent') {
+      // Undulating 3-segment ceramic serpent
+      for (let i = 2; i >= 0; i--) {
+        const sx = cx - boss.dir * i * 20;
+        const sy = cy + Math.sin(t * 6 + i * 1.1) * 8;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 22 - i * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (design === 'mask') {
+      // Dual-faced porcelain mask
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, boss.w * 0.48, boss.h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.jadeGlaze;
+      ctx.beginPath();
+      ctx.arc(cx - 12, cy - 6, 5, 0, Math.PI * 2);
+      ctx.arc(cx + 12, cy - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (design === 'iris_sovereign') {
+      // Multi-ringed Golden Iris Sovereign
+      ctx.beginPath();
+      ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 1.4);
+      ctx.strokeStyle = PALETTE.amberBright;
+      ctx.setLineDash([16, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Heavy ceramic colossus / bull / golem / automaton silhouette
+      ctx.beginPath();
+      ctx.roundRect(boss.x, boss.y, boss.w, boss.h, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      if (design === 'bull' || design === 'hydra') {
+        // Golden horns / crests
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.beginPath();
+        ctx.moveTo(boss.x + 12, boss.y + 8);
+        ctx.lineTo(boss.x - 4, boss.y - 16);
+        ctx.lineTo(boss.x + 24, boss.y + 2);
+        ctx.moveTo(boss.x + boss.w - 12, boss.y + 8);
+        ctx.lineTo(boss.x + boss.w + 4, boss.y - 16);
+        ctx.lineTo(boss.x + boss.w - 24, boss.y + 2);
+        ctx.fill();
+      }
+    }
+
+    // Glowing iris eye / core
+    ctx.fillStyle = boss.windupTimer > 0 ? '#ff6b42' : PALETTE.amberBright;
     ctx.beginPath();
-    ctx.arc(cx, boss.y + 28, 12, 0, Math.PI * 2);
+    ctx.arc(cx, boss.y + boss.h * 0.36, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#1b0d08';
     ctx.beginPath();
-    ctx.arc(cx + boss.dir * 3, boss.y + 28, 5, 0, Math.PI * 2);
+    ctx.arc(cx + boss.dir * 3, boss.y + boss.h * 0.36, 4.2, 0, Math.PI * 2);
     ctx.fill();
+
+    // Compact overhead health bar for mini-bosses
+    if (boss.isMini && !boss.defeated) {
+      const bw = 46;
+      const ratio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      ctx.fillStyle = 'rgba(6, 19, 23, 0.85)';
+      ctx.fillRect(cx - bw / 2, boss.y - 12, bw, 5);
+      ctx.fillStyle = PALETTE.amber;
+      ctx.fillRect(cx - bw / 2, boss.y - 12, bw * ratio, 5);
+    }
     ctx.restore();
+  }
+
+  _drawBossProjectiles(ctx, projectiles, t) {
+    if (!projectiles || projectiles.length === 0) return;
+    for (const p of projectiles) {
+      ctx.save();
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r * 2.2);
+      g.addColorStop(0, '#fff7dc');
+      g.addColorStop(0.5, p.color || '#ff9f43');
+      g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff5d1';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   _drawBossHud(ctx, boss) {

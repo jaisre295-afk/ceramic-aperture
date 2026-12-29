@@ -1,168 +1,403 @@
 /**
- * Level definitions for Ceramic Aperture.
- * Each room is designed on the 1280x720 logical canvas and can be extended
- * with additional puzzle elements (plates, doors, blocks, shards, lanterns).
+ * 10 handcrafted temple chambers, each with its own unique main boss encounter,
+ * escalating difficulty, platforming routes, collectibles, and checkpoints.
  */
+function makeArena(cfg) {
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    spawn: cfg.spawn || { x: 108, y: 540 },
+    portal: cfg.portal || { x: 1140, y: 530, r: 54 },
+    platforms: [
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+      ...(cfg.platforms || []),
+    ],
+    blocks: cfg.blocks || [],
+    plates: cfg.plates || [],
+    hazards: cfg.hazards || [],
+    checkpoints: cfg.checkpoints || [{ id: `${cfg.id}-cp`, x: 185, y: 632 }],
+    gates: cfg.gates || [],
+    enemies: cfg.enemies || [],
+    miniBosses: cfg.miniBosses || [],
+    boss: cfg.boss || null,
+    shards: cfg.shards || [],
+    lanterns: cfg.lanterns || [
+      { x: 260, y: 112, chain: 112, radius: 240 },
+      { x: 640, y: 88, chain: 88, radius: 300 },
+      { x: 1020, y: 112, chain: 112, radius: 240 },
+    ],
+    columns: cfg.columns || [
+      { x: 165, w: 48 },
+      { x: 560, w: 46 },
+      { x: 1065, w: 48 },
+    ],
+  };
+}
+
 export const LEVELS = [
-  {
+  // I — The Kiln Warden (Patrol Guardian)
+  makeArena({
     id: 'kiln-atrium',
     name: 'I · Sunlit Kiln Atrium',
     spawn: { x: 118, y: 540 },
     portal: { x: 1120, y: 274, r: 54 },
     platforms: [
-      // Outer boundary floor & walls
-      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
-      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
-
-      // Stepped ceramic dais & mid platforms
       { x: 165, y: 526, w: 170, h: 30, style: 'terrace' },
       { x: 380, y: 454, w: 210, h: 30, style: 'terrace', type: 'moving', moveX: 52, moveY: 0, speed: 1.15, phase: 0 },
       { x: 675, y: 516, w: 200, h: 30, style: 'terrace', type: 'disappearing', cycle: 5.2, phase: 0.4 },
       { x: 965, y: 388, w: 280, h: 36, style: 'altar' },
-
-      // Upper alcove ledge
       { x: 450, y: 304, w: 170, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 38, speed: 1.0, phase: 1.2 },
-
-      // Secret Golden Iris bridge revealed when resonance is aligned
       { x: 700, y: 292, w: 205, h: 24, style: 'altar', type: 'secret' },
     ],
-    blocks: [
-      { id: 'urn-1', x: 520, y: 580, w: 50, h: 52 },
-    ],
-    plates: [
-      { id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true },
-    ],
+    blocks: [{ id: 'urn-1', x: 520, y: 580, w: 50, h: 52 }],
+    plates: [{ id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true }],
     hazards: [
       { id: 'h-vent-1', type: 'ember_vent', x: 380, y: 632, w: 46, h: 12, plumeH: 108, cycle: 4.4, phase: 0.2 },
-      { id: 'h-spike-1', type: 'spike', x: 912, y: 614, w: 68, h: 18 },
     ],
     checkpoints: [
       { id: 'cp-1a', x: 640, y: 632 },
       { id: 'cp-1b', x: 1015, y: 388 },
     ],
-    gates: [
-      { id: 'gate-1', x: 965, y: 268, w: 22, h: 120 },
-    ],
-    enemies: [
-      { id: 'e-1', type: 'patrol', x: 520, y: 594, w: 32, h: 38, speed: 78, dir: 1, minX: 430, maxX: 690 },
-    ],
+    gates: [{ id: 'gate-1', x: 965, y: 268, w: 22, h: 120 }],
+    boss: {
+      id: 'kiln-warden',
+      name: 'I · The Kiln Warden',
+      design: 'warden',
+      pattern: 'patrol',
+      x: 560,
+      y: 550,
+      w: 72,
+      h: 82,
+      minX: 430,
+      maxX: 730,
+      speed: 105,
+      maxHp: 75,
+    },
     shards: [
       { id: 's1', x: 250, y: 472, kind: 'coin' },
       { id: 's2', x: 535, y: 248, kind: 'relic' },
       { id: 's3', x: 780, y: 462, kind: 'treasure' },
     ],
-    lanterns: [
-      { x: 240, y: 126, chain: 126, radius: 220 },
-      { x: 640, y: 98, chain: 98, radius: 280 },
-      { x: 1090, y: 118, chain: 118, radius: 250 },
-    ],
-    columns: [
-      { x: 140, w: 54 },
-      { x: 430, w: 46 },
-      { x: 840, w: 46 },
-      { x: 1110, w: 56 },
-    ],
-  },
-  {
+  }),
+
+  // II — Glaze Serpent (Hovering Aqueduct Guardian)
+  makeArena({
     id: 'celadon-aqueduct',
     name: 'II · Celadon Aqueduct',
-    spawn: { x: 104, y: 540 },
     portal: { x: 1115, y: 196, r: 54 },
     platforms: [
-      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
-      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
-
       { x: 150, y: 518, w: 150, h: 28, style: 'terrace' },
       { x: 350, y: 422, w: 180, h: 28, style: 'terrace' },
       { x: 585, y: 492, w: 190, h: 30, style: 'terrace' },
       { x: 810, y: 392, w: 170, h: 28, style: 'terrace' },
       { x: 1005, y: 308, w: 240, h: 34, style: 'altar' },
-
-      // Secret Golden Iris stepping bridge
       { x: 640, y: 312, w: 150, h: 22, style: 'altar', type: 'secret' },
     ],
-    blocks: [
-      { id: 'urn-2', x: 640, y: 440, w: 50, h: 52 },
-    ],
-    plates: [
-      { id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true },
-    ],
+    blocks: [{ id: 'urn-2', x: 640, y: 440, w: 50, h: 52 }],
+    plates: [{ id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true }],
     hazards: [
       { id: 'h-blade-1', type: 'blade', x: 525, y: 342, r: 18, moveX: 0, moveY: 56, speed: 1.9, phase: 0 },
-      { id: 'h-vent-2', type: 'ember_vent', x: 650, y: 632, w: 46, h: 12, plumeH: 118, cycle: 4.0, phase: 1.1 },
     ],
     checkpoints: [
       { id: 'cp-2a', x: 615, y: 492 },
       { id: 'cp-2b', x: 1035, y: 308 },
     ],
-    enemies: [
-      { id: 'e-2a', type: 'patrol', x: 420, y: 594, w: 32, h: 38, speed: 112, dir: 1, minX: 300, maxX: 620 },
-      { id: 'e-2b', type: 'hover', x: 760, y: 330, w: 28, h: 28, speed: 92, dir: -1, minX: 680, maxX: 910, baseY: 330 },
+    boss: {
+      id: 'glaze-serpent',
+      name: 'II · Glaze Serpent',
+      design: 'serpent',
+      pattern: 'hover',
+      x: 680,
+      y: 350,
+      w: 76,
+      h: 56,
+      minX: 340,
+      maxX: 940,
+      speed: 125,
+      maxHp: 100,
+    },
+    miniBosses: [
+      { id: 'mb-pincer', name: 'Jade Pincer', design: 'pincer', pattern: 'patrol', x: 420, y: 580, w: 48, h: 52, minX: 280, maxX: 640, speed: 130, maxHp: 50, rewardKind: 'treasure' },
     ],
     shards: [
       { id: 'c1', x: 440, y: 366, kind: 'coin' },
       { id: 'c2', x: 680, y: 290, kind: 'relic' },
       { id: 'c3', x: 895, y: 336, kind: 'treasure' },
     ],
-    lanterns: [
-      { x: 310, y: 112, chain: 112, radius: 240 },
-      { x: 740, y: 90, chain: 90, radius: 260 },
-      { x: 1105, y: 92, chain: 92, radius: 240 },
-    ],
-    columns: [
-      { x: 220, w: 48 },
-      { x: 560, w: 52 },
-      { x: 920, w: 48 },
-    ],
-  },
-  {
-    id: 'kiln-warden-sanctuary',
-    name: 'III · Kiln Warden Sanctuary',
-    spawn: { x: 110, y: 540 },
-    portal: { x: 1140, y: 530, r: 54 },
+  }),
+
+  // III — Ember Bull (Charging Forge Beast)
+  makeArena({
+    id: 'terracotta-forge',
+    name: 'III · Terracotta Forge',
     platforms: [
-      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
-      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 210, y: 492, w: 150, h: 26, style: 'terrace' },
-      { x: 920, y: 492, w: 150, h: 26, style: 'terrace' },
+      { x: 190, y: 496, w: 150, h: 26, style: 'terrace' },
+      { x: 560, y: 430, w: 160, h: 26, style: 'terrace' },
+      { x: 940, y: 496, w: 150, h: 26, style: 'terrace' },
     ],
-    blocks: [],
-    plates: [],
-    hazards: [],
-    checkpoints: [
-      { id: 'cp-3a', x: 180, y: 632 },
+    hazards: [
+      { id: 'h-forge-1', type: 'ember_vent', x: 410, y: 632, w: 46, h: 12, plumeH: 100, cycle: 4.5, phase: 0 },
+      { id: 'h-forge-2', type: 'ember_vent', x: 820, y: 632, w: 46, h: 12, plumeH: 100, cycle: 4.5, phase: 2.2 },
     ],
-    gates: [],
-    enemies: [],
     boss: {
-      id: 'kiln-warden',
-      name: 'The Kiln Warden',
-      x: 680,
-      y: 548,
-      w: 74,
-      h: 84,
-      minX: 340,
-      maxX: 960,
-      speed: 115,
+      id: 'ember-bull',
+      name: 'III · Ember Bull',
+      design: 'bull',
+      pattern: 'charge',
+      x: 720,
+      y: 552,
+      w: 78,
+      h: 80,
+      minX: 280,
+      maxX: 1020,
+      speed: 130,
       maxHp: 100,
     },
     shards: [
-      { id: 'b1', x: 285, y: 438, kind: 'coin' },
-      { id: 'b2', x: 995, y: 438, kind: 'relic' },
+      { id: 'f1', x: 265, y: 444, kind: 'coin' },
+      { id: 'f2', x: 640, y: 376, kind: 'relic' },
+      { id: 'f3', x: 1015, y: 444, kind: 'treasure' },
     ],
-    lanterns: [
-      { x: 280, y: 110, chain: 110, radius: 260 },
-      { x: 640, y: 84, chain: 84, radius: 320 },
-      { x: 1000, y: 110, chain: 110, radius: 260 },
+  }),
+
+  // IV — Porcelain Twins (Aimed Orb Volley Mask)
+  makeArena({
+    id: 'porcelain-hall',
+    name: 'IV · Whispering Porcelain Hall',
+    platforms: [
+      { x: 170, y: 500, w: 140, h: 26, style: 'terrace' },
+      { x: 400, y: 400, w: 140, h: 26, style: 'terrace', type: 'disappearing', cycle: 5.5, phase: 0 },
+      { x: 740, y: 400, w: 140, h: 26, style: 'terrace', type: 'disappearing', cycle: 5.5, phase: 2.7 },
+      { x: 970, y: 500, w: 140, h: 26, style: 'terrace' },
     ],
-    columns: [
-      { x: 180, w: 50 },
-      { x: 1050, w: 50 },
+    boss: {
+      id: 'porcelain-twins',
+      name: 'IV · Porcelain Twins',
+      design: 'mask',
+      pattern: 'orb_volley',
+      x: 610,
+      y: 310,
+      w: 70,
+      h: 76,
+      minX: 300,
+      maxX: 980,
+      speed: 120,
+      maxHp: 125,
+    },
+    miniBosses: [
+      { id: 'mb-sentinel', name: 'Shard Sentinel', design: 'sentinel', pattern: 'orb_volley', x: 460, y: 500, w: 46, h: 52, minX: 340, maxX: 780, speed: 110, maxHp: 50, rewardKind: 'relic' },
     ],
-  },
+    shards: [
+      { id: 'p1', x: 240, y: 448, kind: 'coin' },
+      { id: 'p2', x: 470, y: 348, kind: 'relic' },
+      { id: 'p3', x: 810, y: 348, kind: 'treasure' },
+    ],
+  }),
+
+  // V — Tidal Golem (High-Leaping Jade Colossus)
+  makeArena({
+    id: 'jade-cistern',
+    name: 'V · Sunken Jade Cistern',
+    platforms: [
+      { x: 160, y: 486, w: 140, h: 26, style: 'terrace' },
+      { x: 540, y: 386, w: 200, h: 26, style: 'terrace', type: 'moving', moveX: 65, moveY: 0, speed: 1.2, phase: 0 },
+      { x: 980, y: 486, w: 140, h: 26, style: 'terrace' },
+    ],
+    hazards: [{ id: 'h-cistern-1', type: 'spike', x: 600, y: 614, w: 80, h: 18 }],
+    boss: {
+      id: 'tidal-golem',
+      name: 'V · Tidal Golem',
+      design: 'golem',
+      pattern: 'leap',
+      x: 760,
+      y: 544,
+      w: 78,
+      h: 88,
+      minX: 260,
+      maxX: 1020,
+      speed: 115,
+      maxHp: 125,
+    },
+    shards: [
+      { id: 'j1', x: 230, y: 432, kind: 'coin' },
+      { id: 'j2', x: 640, y: 328, kind: 'relic' },
+      { id: 'j3', x: 1050, y: 432, kind: 'treasure' },
+    ],
+  }),
+
+  // VI — Lantern Weaver (Hovering 3-Way Ember Fan)
+  makeArena({
+    id: 'lantern-spire',
+    name: 'VI · Amber Lantern Spire',
+    platforms: [
+      { x: 180, y: 500, w: 150, h: 26, style: 'terrace' },
+      { x: 430, y: 410, w: 150, h: 26, style: 'terrace' },
+      { x: 700, y: 410, w: 150, h: 26, style: 'terrace' },
+      { x: 950, y: 500, w: 150, h: 26, style: 'terrace' },
+    ],
+    boss: {
+      id: 'lantern-weaver',
+      name: 'VI · Lantern Weaver',
+      design: 'weaver',
+      pattern: 'hover_volley',
+      x: 600,
+      y: 265,
+      w: 72,
+      h: 78,
+      minX: 280,
+      maxX: 1000,
+      speed: 140,
+      maxHp: 150,
+    },
+    miniBosses: [
+      { id: 'mb-hound', name: 'Kiln Hound', design: 'bull', pattern: 'charge', x: 520, y: 580, w: 50, h: 52, minX: 320, maxX: 880, speed: 145, maxHp: 75, rewardKind: 'treasure' },
+    ],
+    shards: [
+      { id: 'l1', x: 505, y: 356, kind: 'coin' },
+      { id: 'l2', x: 640, y: 210, kind: 'relic' },
+      { id: 'l3', x: 775, y: 356, kind: 'treasure' },
+    ],
+  }),
+
+  // VII — Obsidian Djinn (Teleporting Spirit)
+  makeArena({
+    id: 'crackle-vault',
+    name: 'VII · Crackle Glaze Vault',
+    platforms: [
+      { x: 170, y: 492, w: 140, h: 26, style: 'terrace' },
+      { x: 460, y: 430, w: 150, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 42, speed: 1.3, phase: 0 },
+      { x: 680, y: 430, w: 150, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 42, speed: 1.3, phase: 3.1 },
+      { x: 970, y: 492, w: 140, h: 26, style: 'terrace' },
+    ],
+    boss: {
+      id: 'obsidian-djinn',
+      name: 'VII · Obsidian Djinn',
+      design: 'djinn',
+      pattern: 'teleport_volley',
+      x: 620,
+      y: 295,
+      w: 68,
+      h: 82,
+      minX: 280,
+      maxX: 1000,
+      speed: 145,
+      maxHp: 150,
+    },
+    shards: [
+      { id: 'd1', x: 240, y: 438, kind: 'coin' },
+      { id: 'd2', x: 640, y: 250, kind: 'relic' },
+      { id: 'd3', x: 1040, y: 438, kind: 'treasure' },
+    ],
+  }),
+
+  // VIII — Crucible Hydra (Leaping & Molten Arcs)
+  makeArena({
+    id: 'gilded-crucible',
+    name: 'VIII · Gilded Crucible',
+    platforms: [
+      { x: 160, y: 490, w: 140, h: 26, style: 'terrace' },
+      { x: 420, y: 390, w: 170, h: 26, style: 'terrace' },
+      { x: 700, y: 390, w: 170, h: 26, style: 'terrace' },
+      { x: 980, y: 490, w: 140, h: 26, style: 'terrace' },
+    ],
+    hazards: [
+      { id: 'h-cruc-1', type: 'blade', x: 640, y: 480, r: 18, moveX: 120, moveY: 0, speed: 1.8, phase: 0 },
+    ],
+    boss: {
+      id: 'crucible-hydra',
+      name: 'VIII · Crucible Hydra',
+      design: 'hydra',
+      pattern: 'leap_volley',
+      x: 720,
+      y: 542,
+      w: 84,
+      h: 90,
+      minX: 260,
+      maxX: 1020,
+      speed: 150,
+      maxHp: 175,
+    },
+    miniBosses: [
+      { id: 'mb-scarab', name: 'Gilded Scarab', design: 'serpent', pattern: 'hover', x: 540, y: 310, w: 48, h: 46, minX: 380, maxX: 880, speed: 155, maxHp: 75, rewardKind: 'relic' },
+    ],
+    shards: [
+      { id: 'h1', x: 505, y: 336, kind: 'coin' },
+      { id: 'h2', x: 640, y: 270, kind: 'relic' },
+      { id: 'h3', x: 785, y: 336, kind: 'treasure' },
+    ],
+  }),
+
+  // IX — Celestial Automaton (Charge + Aimed Volleys)
+  makeArena({
+    id: 'astral-observatory',
+    name: 'IX · Astral Kiln Observatory',
+    platforms: [
+      { x: 150, y: 496, w: 135, h: 26, style: 'terrace' },
+      { x: 380, y: 396, w: 150, h: 26, style: 'terrace', type: 'disappearing', cycle: 4.8, phase: 0 },
+      { x: 750, y: 396, w: 150, h: 26, style: 'terrace', type: 'disappearing', cycle: 4.8, phase: 2.4 },
+      { x: 995, y: 496, w: 135, h: 26, style: 'terrace' },
+    ],
+    boss: {
+      id: 'celestial-automaton',
+      name: 'IX · Celestial Automaton',
+      design: 'automaton',
+      pattern: 'charge_volley',
+      x: 680,
+      y: 544,
+      w: 78,
+      h: 88,
+      minX: 260,
+      maxX: 1020,
+      speed: 165,
+      maxHp: 200,
+    },
+    miniBosses: [
+      { id: 'mb-imp', name: 'Astrolabe Imp', design: 'mask', pattern: 'teleport_volley', x: 600, y: 340, w: 44, h: 48, minX: 340, maxX: 940, speed: 150, maxHp: 75, rewardKind: 'treasure' },
+    ],
+    shards: [
+      { id: 'a1', x: 455, y: 342, kind: 'coin' },
+      { id: 'a2', x: 640, y: 260, kind: 'relic' },
+      { id: 'a3', x: 825, y: 342, kind: 'treasure' },
+    ],
+  }),
+
+  // X — Aurelia, Sovereign of the Iris (Final Multi-Pattern Boss)
+  makeArena({
+    id: 'heart-of-iris',
+    name: 'X · Heart of the Golden Iris',
+    platforms: [
+      { x: 150, y: 500, w: 140, h: 26, style: 'terrace' },
+      { x: 360, y: 396, w: 160, h: 26, style: 'terrace', type: 'moving', moveX: 40, moveY: 0, speed: 1.3, phase: 0 },
+      { x: 760, y: 396, w: 160, h: 26, style: 'terrace', type: 'moving', moveX: 40, moveY: 0, speed: 1.3, phase: 3.1 },
+      { x: 990, y: 500, w: 140, h: 26, style: 'terrace' },
+      { x: 560, y: 296, w: 160, h: 24, style: 'altar', type: 'secret' },
+    ],
+    hazards: [
+      { id: 'h-final-1', type: 'ember_vent', x: 460, y: 632, w: 46, h: 12, plumeH: 112, cycle: 4.0, phase: 0 },
+      { id: 'h-final-2', type: 'ember_vent', x: 770, y: 632, w: 46, h: 12, plumeH: 112, cycle: 4.0, phase: 2.0 },
+    ],
+    boss: {
+      id: 'aurelia-sovereign',
+      name: 'X · Aurelia, Sovereign of the Iris',
+      design: 'iris_sovereign',
+      pattern: 'multi',
+      x: 620,
+      y: 538,
+      w: 88,
+      h: 94,
+      minX: 250,
+      maxX: 1030,
+      speed: 175,
+      maxHp: 250,
+    },
+    shards: [
+      { id: 'x1', x: 440, y: 342, kind: 'coin' },
+      { id: 'x2', x: 640, y: 240, kind: 'relic' },
+      { id: 'x3', x: 840, y: 342, kind: 'treasure' },
+    ],
+  }),
 ];
 
 export function cloneLevel(levelIndex) {
@@ -199,6 +434,9 @@ export function cloneLevel(levelIndex) {
       openAmount: 0,
       solid: true,
     })),
+    enemies: (src.enemies || []).map((e) => ({ ...e })),
+    miniBosses: (src.miniBosses || []).map((m) => ({ ...m })),
+    boss: src.boss ? { ...src.boss } : null,
     shards: src.shards.map((s) => ({ ...s, collected: false })),
     lanterns: src.lanterns.map((l) => ({ ...l })),
     columns: src.columns.map((c) => ({ ...c })),

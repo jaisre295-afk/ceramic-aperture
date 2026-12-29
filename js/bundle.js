@@ -151,170 +151,404 @@ class InputManager {
 
   // --- levels.js ---
 /**
- * Level definitions for Ceramic Aperture.
- * Each room is designed on the 1280x720 logical canvas and can be extended
- * with additional puzzle elements (plates, doors, blocks, shards, lanterns).
+ * 10 handcrafted temple chambers, each with its own unique main boss encounter,
+ * escalating difficulty, platforming routes, collectibles, and checkpoints.
  */
+function makeArena(cfg) {
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    spawn: cfg.spawn || { x: 108, y: 540 },
+    portal: cfg.portal || { x: 1140, y: 530, r: 54 },
+    platforms: [
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+      ...(cfg.platforms || []),
+    ],
+    blocks: cfg.blocks || [],
+    plates: cfg.plates || [],
+    hazards: cfg.hazards || [],
+    checkpoints: cfg.checkpoints || [{ id: `${cfg.id}-cp`, x: 185, y: 632 }],
+    gates: cfg.gates || [],
+    enemies: cfg.enemies || [],
+    miniBosses: cfg.miniBosses || [],
+    boss: cfg.boss || null,
+    shards: cfg.shards || [],
+    lanterns: cfg.lanterns || [
+      { x: 260, y: 112, chain: 112, radius: 240 },
+      { x: 640, y: 88, chain: 88, radius: 300 },
+      { x: 1020, y: 112, chain: 112, radius: 240 },
+    ],
+    columns: cfg.columns || [
+      { x: 165, w: 48 },
+      { x: 560, w: 46 },
+      { x: 1065, w: 48 },
+    ],
+  };
+}
 const LEVELS = [
-  {
+  // I â€” The Kiln Warden (Patrol Guardian)
+  makeArena({
     id: 'kiln-atrium',
     name: 'I Â· Sunlit Kiln Atrium',
     spawn: { x: 118, y: 540 },
     portal: { x: 1120, y: 274, r: 54 },
     platforms: [
-      // Outer boundary floor & walls
-      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
-      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
-
-      // Stepped ceramic dais & mid platforms
       { x: 165, y: 526, w: 170, h: 30, style: 'terrace' },
       { x: 380, y: 454, w: 210, h: 30, style: 'terrace', type: 'moving', moveX: 52, moveY: 0, speed: 1.15, phase: 0 },
       { x: 675, y: 516, w: 200, h: 30, style: 'terrace', type: 'disappearing', cycle: 5.2, phase: 0.4 },
       { x: 965, y: 388, w: 280, h: 36, style: 'altar' },
-
-      // Upper alcove ledge
       { x: 450, y: 304, w: 170, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 38, speed: 1.0, phase: 1.2 },
-
-      // Secret Golden Iris bridge revealed when resonance is aligned
       { x: 700, y: 292, w: 205, h: 24, style: 'altar', type: 'secret' },
     ],
-    blocks: [
-      { id: 'urn-1', x: 520, y: 580, w: 50, h: 52 },
-    ],
-    plates: [
-      { id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true },
-    ],
+    blocks: [{ id: 'urn-1', x: 520, y: 580, w: 50, h: 52 }],
+    plates: [{ id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true }],
     hazards: [
       { id: 'h-vent-1', type: 'ember_vent', x: 380, y: 632, w: 46, h: 12, plumeH: 108, cycle: 4.4, phase: 0.2 },
-      { id: 'h-spike-1', type: 'spike', x: 912, y: 614, w: 68, h: 18 },
     ],
     checkpoints: [
       { id: 'cp-1a', x: 640, y: 632 },
       { id: 'cp-1b', x: 1015, y: 388 },
     ],
-    gates: [
-      { id: 'gate-1', x: 965, y: 268, w: 22, h: 120 },
-    ],
-    enemies: [
-      { id: 'e-1', type: 'patrol', x: 520, y: 594, w: 32, h: 38, speed: 78, dir: 1, minX: 430, maxX: 690 },
-    ],
+    gates: [{ id: 'gate-1', x: 965, y: 268, w: 22, h: 120 }],
+    boss: {
+      id: 'kiln-warden',
+      name: 'I Â· The Kiln Warden',
+      design: 'warden',
+      pattern: 'patrol',
+      x: 560,
+      y: 550,
+      w: 72,
+      h: 82,
+      minX: 430,
+      maxX: 730,
+      speed: 105,
+      maxHp: 75,
+    },
     shards: [
       { id: 's1', x: 250, y: 472, kind: 'coin' },
       { id: 's2', x: 535, y: 248, kind: 'relic' },
       { id: 's3', x: 780, y: 462, kind: 'treasure' },
     ],
-    lanterns: [
-      { x: 240, y: 126, chain: 126, radius: 220 },
-      { x: 640, y: 98, chain: 98, radius: 280 },
-      { x: 1090, y: 118, chain: 118, radius: 250 },
-    ],
-    columns: [
-      { x: 140, w: 54 },
-      { x: 430, w: 46 },
-      { x: 840, w: 46 },
-      { x: 1110, w: 56 },
-    ],
-  },
-  {
+  }),
+
+  // II â€” Glaze Serpent (Hovering Aqueduct Guardian)
+  makeArena({
     id: 'celadon-aqueduct',
     name: 'II Â· Celadon Aqueduct',
-    spawn: { x: 104, y: 540 },
     portal: { x: 1115, y: 196, r: 54 },
     platforms: [
-      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
-      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
-
       { x: 150, y: 518, w: 150, h: 28, style: 'terrace' },
       { x: 350, y: 422, w: 180, h: 28, style: 'terrace' },
       { x: 585, y: 492, w: 190, h: 30, style: 'terrace' },
       { x: 810, y: 392, w: 170, h: 28, style: 'terrace' },
       { x: 1005, y: 308, w: 240, h: 34, style: 'altar' },
-
-      // Secret Golden Iris stepping bridge
       { x: 640, y: 312, w: 150, h: 22, style: 'altar', type: 'secret' },
     ],
-    blocks: [
-      { id: 'urn-2', x: 640, y: 440, w: 50, h: 52 },
-    ],
-    plates: [
-      { id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true },
-    ],
+    blocks: [{ id: 'urn-2', x: 640, y: 440, w: 50, h: 52 }],
+    plates: [{ id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true }],
     hazards: [
       { id: 'h-blade-1', type: 'blade', x: 525, y: 342, r: 18, moveX: 0, moveY: 56, speed: 1.9, phase: 0 },
-      { id: 'h-vent-2', type: 'ember_vent', x: 650, y: 632, w: 46, h: 12, plumeH: 118, cycle: 4.0, phase: 1.1 },
     ],
     checkpoints: [
       { id: 'cp-2a', x: 615, y: 492 },
       { id: 'cp-2b', x: 1035, y: 308 },
     ],
-    enemies: [
-      { id: 'e-2a', type: 'patrol', x: 420, y: 594, w: 32, h: 38, speed: 112, dir: 1, minX: 300, maxX: 620 },
-      { id: 'e-2b', type: 'hover', x: 760, y: 330, w: 28, h: 28, speed: 92, dir: -1, minX: 680, maxX: 910, baseY: 330 },
+    boss: {
+      id: 'glaze-serpent',
+      name: 'II Â· Glaze Serpent',
+      design: 'serpent',
+      pattern: 'hover',
+      x: 680,
+      y: 350,
+      w: 76,
+      h: 56,
+      minX: 340,
+      maxX: 940,
+      speed: 125,
+      maxHp: 100,
+    },
+    miniBosses: [
+      { id: 'mb-pincer', name: 'Jade Pincer', design: 'pincer', pattern: 'patrol', x: 420, y: 580, w: 48, h: 52, minX: 280, maxX: 640, speed: 130, maxHp: 50, rewardKind: 'treasure' },
     ],
     shards: [
       { id: 'c1', x: 440, y: 366, kind: 'coin' },
       { id: 'c2', x: 680, y: 290, kind: 'relic' },
       { id: 'c3', x: 895, y: 336, kind: 'treasure' },
     ],
-    lanterns: [
-      { x: 310, y: 112, chain: 112, radius: 240 },
-      { x: 740, y: 90, chain: 90, radius: 260 },
-      { x: 1105, y: 92, chain: 92, radius: 240 },
-    ],
-    columns: [
-      { x: 220, w: 48 },
-      { x: 560, w: 52 },
-      { x: 920, w: 48 },
-    ],
-  },
-  {
-    id: 'kiln-warden-sanctuary',
-    name: 'III Â· Kiln Warden Sanctuary',
-    spawn: { x: 110, y: 540 },
-    portal: { x: 1140, y: 530, r: 54 },
+  }),
+
+  // III â€” Ember Bull (Charging Forge Beast)
+  makeArena({
+    id: 'terracotta-forge',
+    name: 'III Â· Terracotta Forge',
     platforms: [
-      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
-      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
-      { x: 210, y: 492, w: 150, h: 26, style: 'terrace' },
-      { x: 920, y: 492, w: 150, h: 26, style: 'terrace' },
+      { x: 190, y: 496, w: 150, h: 26, style: 'terrace' },
+      { x: 560, y: 430, w: 160, h: 26, style: 'terrace' },
+      { x: 940, y: 496, w: 150, h: 26, style: 'terrace' },
     ],
-    blocks: [],
-    plates: [],
-    hazards: [],
-    checkpoints: [
-      { id: 'cp-3a', x: 180, y: 632 },
+    hazards: [
+      { id: 'h-forge-1', type: 'ember_vent', x: 410, y: 632, w: 46, h: 12, plumeH: 100, cycle: 4.5, phase: 0 },
+      { id: 'h-forge-2', type: 'ember_vent', x: 820, y: 632, w: 46, h: 12, plumeH: 100, cycle: 4.5, phase: 2.2 },
     ],
-    gates: [],
-    enemies: [],
     boss: {
-      id: 'kiln-warden',
-      name: 'The Kiln Warden',
-      x: 680,
-      y: 548,
-      w: 74,
-      h: 84,
-      minX: 340,
-      maxX: 960,
-      speed: 115,
+      id: 'ember-bull',
+      name: 'III Â· Ember Bull',
+      design: 'bull',
+      pattern: 'charge',
+      x: 720,
+      y: 552,
+      w: 78,
+      h: 80,
+      minX: 280,
+      maxX: 1020,
+      speed: 130,
       maxHp: 100,
     },
     shards: [
-      { id: 'b1', x: 285, y: 438, kind: 'coin' },
-      { id: 'b2', x: 995, y: 438, kind: 'relic' },
+      { id: 'f1', x: 265, y: 444, kind: 'coin' },
+      { id: 'f2', x: 640, y: 376, kind: 'relic' },
+      { id: 'f3', x: 1015, y: 444, kind: 'treasure' },
     ],
-    lanterns: [
-      { x: 280, y: 110, chain: 110, radius: 260 },
-      { x: 640, y: 84, chain: 84, radius: 320 },
-      { x: 1000, y: 110, chain: 110, radius: 260 },
+  }),
+
+  // IV â€” Porcelain Twins (Aimed Orb Volley Mask)
+  makeArena({
+    id: 'porcelain-hall',
+    name: 'IV Â· Whispering Porcelain Hall',
+    platforms: [
+      { x: 170, y: 500, w: 140, h: 26, style: 'terrace' },
+      { x: 400, y: 400, w: 140, h: 26, style: 'terrace', type: 'disappearing', cycle: 5.5, phase: 0 },
+      { x: 740, y: 400, w: 140, h: 26, style: 'terrace', type: 'disappearing', cycle: 5.5, phase: 2.7 },
+      { x: 970, y: 500, w: 140, h: 26, style: 'terrace' },
     ],
-    columns: [
-      { x: 180, w: 50 },
-      { x: 1050, w: 50 },
+    boss: {
+      id: 'porcelain-twins',
+      name: 'IV Â· Porcelain Twins',
+      design: 'mask',
+      pattern: 'orb_volley',
+      x: 610,
+      y: 310,
+      w: 70,
+      h: 76,
+      minX: 300,
+      maxX: 980,
+      speed: 120,
+      maxHp: 125,
+    },
+    miniBosses: [
+      { id: 'mb-sentinel', name: 'Shard Sentinel', design: 'sentinel', pattern: 'orb_volley', x: 460, y: 500, w: 46, h: 52, minX: 340, maxX: 780, speed: 110, maxHp: 50, rewardKind: 'relic' },
     ],
-  },
+    shards: [
+      { id: 'p1', x: 240, y: 448, kind: 'coin' },
+      { id: 'p2', x: 470, y: 348, kind: 'relic' },
+      { id: 'p3', x: 810, y: 348, kind: 'treasure' },
+    ],
+  }),
+
+  // V â€” Tidal Golem (High-Leaping Jade Colossus)
+  makeArena({
+    id: 'jade-cistern',
+    name: 'V Â· Sunken Jade Cistern',
+    platforms: [
+      { x: 160, y: 486, w: 140, h: 26, style: 'terrace' },
+      { x: 540, y: 386, w: 200, h: 26, style: 'terrace', type: 'moving', moveX: 65, moveY: 0, speed: 1.2, phase: 0 },
+      { x: 980, y: 486, w: 140, h: 26, style: 'terrace' },
+    ],
+    hazards: [{ id: 'h-cistern-1', type: 'spike', x: 600, y: 614, w: 80, h: 18 }],
+    boss: {
+      id: 'tidal-golem',
+      name: 'V Â· Tidal Golem',
+      design: 'golem',
+      pattern: 'leap',
+      x: 760,
+      y: 544,
+      w: 78,
+      h: 88,
+      minX: 260,
+      maxX: 1020,
+      speed: 115,
+      maxHp: 125,
+    },
+    shards: [
+      { id: 'j1', x: 230, y: 432, kind: 'coin' },
+      { id: 'j2', x: 640, y: 328, kind: 'relic' },
+      { id: 'j3', x: 1050, y: 432, kind: 'treasure' },
+    ],
+  }),
+
+  // VI â€” Lantern Weaver (Hovering 3-Way Ember Fan)
+  makeArena({
+    id: 'lantern-spire',
+    name: 'VI Â· Amber Lantern Spire',
+    platforms: [
+      { x: 180, y: 500, w: 150, h: 26, style: 'terrace' },
+      { x: 430, y: 410, w: 150, h: 26, style: 'terrace' },
+      { x: 700, y: 410, w: 150, h: 26, style: 'terrace' },
+      { x: 950, y: 500, w: 150, h: 26, style: 'terrace' },
+    ],
+    boss: {
+      id: 'lantern-weaver',
+      name: 'VI Â· Lantern Weaver',
+      design: 'weaver',
+      pattern: 'hover_volley',
+      x: 600,
+      y: 265,
+      w: 72,
+      h: 78,
+      minX: 280,
+      maxX: 1000,
+      speed: 140,
+      maxHp: 150,
+    },
+    miniBosses: [
+      { id: 'mb-hound', name: 'Kiln Hound', design: 'bull', pattern: 'charge', x: 520, y: 580, w: 50, h: 52, minX: 320, maxX: 880, speed: 145, maxHp: 75, rewardKind: 'treasure' },
+    ],
+    shards: [
+      { id: 'l1', x: 505, y: 356, kind: 'coin' },
+      { id: 'l2', x: 640, y: 210, kind: 'relic' },
+      { id: 'l3', x: 775, y: 356, kind: 'treasure' },
+    ],
+  }),
+
+  // VII â€” Obsidian Djinn (Teleporting Spirit)
+  makeArena({
+    id: 'crackle-vault',
+    name: 'VII Â· Crackle Glaze Vault',
+    platforms: [
+      { x: 170, y: 492, w: 140, h: 26, style: 'terrace' },
+      { x: 460, y: 430, w: 150, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 42, speed: 1.3, phase: 0 },
+      { x: 680, y: 430, w: 150, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 42, speed: 1.3, phase: 3.1 },
+      { x: 970, y: 492, w: 140, h: 26, style: 'terrace' },
+    ],
+    boss: {
+      id: 'obsidian-djinn',
+      name: 'VII Â· Obsidian Djinn',
+      design: 'djinn',
+      pattern: 'teleport_volley',
+      x: 620,
+      y: 295,
+      w: 68,
+      h: 82,
+      minX: 280,
+      maxX: 1000,
+      speed: 145,
+      maxHp: 150,
+    },
+    shards: [
+      { id: 'd1', x: 240, y: 438, kind: 'coin' },
+      { id: 'd2', x: 640, y: 250, kind: 'relic' },
+      { id: 'd3', x: 1040, y: 438, kind: 'treasure' },
+    ],
+  }),
+
+  // VIII â€” Crucible Hydra (Leaping & Molten Arcs)
+  makeArena({
+    id: 'gilded-crucible',
+    name: 'VIII Â· Gilded Crucible',
+    platforms: [
+      { x: 160, y: 490, w: 140, h: 26, style: 'terrace' },
+      { x: 420, y: 390, w: 170, h: 26, style: 'terrace' },
+      { x: 700, y: 390, w: 170, h: 26, style: 'terrace' },
+      { x: 980, y: 490, w: 140, h: 26, style: 'terrace' },
+    ],
+    hazards: [
+      { id: 'h-cruc-1', type: 'blade', x: 640, y: 480, r: 18, moveX: 120, moveY: 0, speed: 1.8, phase: 0 },
+    ],
+    boss: {
+      id: 'crucible-hydra',
+      name: 'VIII Â· Crucible Hydra',
+      design: 'hydra',
+      pattern: 'leap_volley',
+      x: 720,
+      y: 542,
+      w: 84,
+      h: 90,
+      minX: 260,
+      maxX: 1020,
+      speed: 150,
+      maxHp: 175,
+    },
+    miniBosses: [
+      { id: 'mb-scarab', name: 'Gilded Scarab', design: 'serpent', pattern: 'hover', x: 540, y: 310, w: 48, h: 46, minX: 380, maxX: 880, speed: 155, maxHp: 75, rewardKind: 'relic' },
+    ],
+    shards: [
+      { id: 'h1', x: 505, y: 336, kind: 'coin' },
+      { id: 'h2', x: 640, y: 270, kind: 'relic' },
+      { id: 'h3', x: 785, y: 336, kind: 'treasure' },
+    ],
+  }),
+
+  // IX â€” Celestial Automaton (Charge + Aimed Volleys)
+  makeArena({
+    id: 'astral-observatory',
+    name: 'IX Â· Astral Kiln Observatory',
+    platforms: [
+      { x: 150, y: 496, w: 135, h: 26, style: 'terrace' },
+      { x: 380, y: 396, w: 150, h: 26, style: 'terrace', type: 'disappearing', cycle: 4.8, phase: 0 },
+      { x: 750, y: 396, w: 150, h: 26, style: 'terrace', type: 'disappearing', cycle: 4.8, phase: 2.4 },
+      { x: 995, y: 496, w: 135, h: 26, style: 'terrace' },
+    ],
+    boss: {
+      id: 'celestial-automaton',
+      name: 'IX Â· Celestial Automaton',
+      design: 'automaton',
+      pattern: 'charge_volley',
+      x: 680,
+      y: 544,
+      w: 78,
+      h: 88,
+      minX: 260,
+      maxX: 1020,
+      speed: 165,
+      maxHp: 200,
+    },
+    miniBosses: [
+      { id: 'mb-imp', name: 'Astrolabe Imp', design: 'mask', pattern: 'teleport_volley', x: 600, y: 340, w: 44, h: 48, minX: 340, maxX: 940, speed: 150, maxHp: 75, rewardKind: 'treasure' },
+    ],
+    shards: [
+      { id: 'a1', x: 455, y: 342, kind: 'coin' },
+      { id: 'a2', x: 640, y: 260, kind: 'relic' },
+      { id: 'a3', x: 825, y: 342, kind: 'treasure' },
+    ],
+  }),
+
+  // X â€” Aurelia, Sovereign of the Iris (Final Multi-Pattern Boss)
+  makeArena({
+    id: 'heart-of-iris',
+    name: 'X Â· Heart of the Golden Iris',
+    platforms: [
+      { x: 150, y: 500, w: 140, h: 26, style: 'terrace' },
+      { x: 360, y: 396, w: 160, h: 26, style: 'terrace', type: 'moving', moveX: 40, moveY: 0, speed: 1.3, phase: 0 },
+      { x: 760, y: 396, w: 160, h: 26, style: 'terrace', type: 'moving', moveX: 40, moveY: 0, speed: 1.3, phase: 3.1 },
+      { x: 990, y: 500, w: 140, h: 26, style: 'terrace' },
+      { x: 560, y: 296, w: 160, h: 24, style: 'altar', type: 'secret' },
+    ],
+    hazards: [
+      { id: 'h-final-1', type: 'ember_vent', x: 460, y: 632, w: 46, h: 12, plumeH: 112, cycle: 4.0, phase: 0 },
+      { id: 'h-final-2', type: 'ember_vent', x: 770, y: 632, w: 46, h: 12, plumeH: 112, cycle: 4.0, phase: 2.0 },
+    ],
+    boss: {
+      id: 'aurelia-sovereign',
+      name: 'X Â· Aurelia, Sovereign of the Iris',
+      design: 'iris_sovereign',
+      pattern: 'multi',
+      x: 620,
+      y: 538,
+      w: 88,
+      h: 94,
+      minX: 250,
+      maxX: 1030,
+      speed: 175,
+      maxHp: 250,
+    },
+    shards: [
+      { id: 'x1', x: 440, y: 342, kind: 'coin' },
+      { id: 'x2', x: 640, y: 240, kind: 'relic' },
+      { id: 'x3', x: 840, y: 342, kind: 'treasure' },
+    ],
+  }),
 ];
 function cloneLevel(levelIndex) {
   const src = LEVELS[levelIndex % LEVELS.length];
@@ -350,6 +584,9 @@ function cloneLevel(levelIndex) {
       openAmount: 0,
       solid: true,
     })),
+    enemies: (src.enemies || []).map((e) => ({ ...e })),
+    miniBosses: (src.miniBosses || []).map((m) => ({ ...m })),
+    boss: src.boss ? { ...src.boss } : null,
     shards: src.shards.map((s) => ({ ...s, collected: false })),
     lanterns: src.lanterns.map((l) => ({ ...l })),
     columns: src.columns.map((c) => ({ ...c })),
@@ -804,9 +1041,10 @@ function evaluateResonance(focus, angle, targetFocus = 70, targetAngle = 180) {
 
 /**
  * Check whether all required pressure plates in the chamber are depressed
- * or the Golden Iris resonance puzzle is aligned.
+ * or the Golden Iris resonance puzzle is aligned, and any chamber boss is defeated.
  */
-function isPortalUnlocked(level) {
+function isPortalUnlocked(level, boss = null) {
+  if (boss && !boss.defeated) return false;
   if (level.resonanceUnlocked) return true;
   if (!level.plates || level.plates.length === 0) return true;
   return level.plates.every((p) => p.pressed);
@@ -840,8 +1078,8 @@ function updatePlates(level, player, dt, { onBurst } = {}) {
 /**
  * Animate the chamber's Aperture Portal and report whether the player entered it.
  */
-function updatePortal(level, player, dt) {
-  const unlocked = isPortalUnlocked(level);
+function updatePortal(level, player, dt, boss = null) {
+  const unlocked = isPortalUnlocked(level, boss);
   const portal = level.portal;
   const openTarget = unlocked ? 1 : 0;
   portal.openAmount += (openTarget - portal.openAmount) * Math.min(1, dt * 4);
@@ -952,19 +1190,50 @@ class EnemySystem {
 
 /**
  * Reusable boss battle framework supporting:
- *  - Health & phase transitions
- *  - Configurable patrol / lunge movement patterns
- *  - Jump-stomp damage detection & player contact hits
- *  - Victory animations & progression callbacks
+ *  - Health, invulnerability frames, & enraged phase (< 50% HP)
+ *  - Distinct movement & attack patterns: patrol, hover, charge, leap,
+ *    orb_volley, hover_volley, teleport_volley, leap_volley, charge_volley, multi
+ *  - Boss projectiles & player stomp/contact detection
+ *  - Victory animation timer & progression callbacks
  */
 class BossSystem {
   constructor() {
     this.activeBoss = null;
+    this.miniBosses = [];
+    this.projectiles = [];
     this.phase = 'idle';
     this.phaseTimer = 0;
   }
 
-  load(bossConfig) {
+  _initEntity(cfg) {
+    return {
+      ...cfg,
+      baseX: cfg.x,
+      baseY: cfg.y,
+      w: cfg.w ?? 72,
+      h: cfg.h ?? 82,
+      maxHp: cfg.maxHp ?? 100,
+      hp: cfg.maxHp ?? 100,
+      dir: cfg.dir ?? -1,
+      speed: cfg.speed ?? 120,
+      vy: 0,
+      attackTimer: 1.6,
+      windupTimer: 0,
+      dashTimer: 0,
+      hurtTimer: 0,
+      defeatTimer: 0,
+      defeated: false,
+      phase: cfg.initialPhase ?? 'patrol',
+      phaseTimer: 0,
+    };
+  }
+
+  load(bossConfig, miniBossConfigs = []) {
+    this.projectiles = [];
+    this.miniBosses = (miniBossConfigs || []).map((m) =>
+      this._initEntity({ w: 48, h: 52, maxHp: 50, ...m, isMini: true })
+    );
+
     if (!bossConfig) {
       this.activeBoss = null;
       this.phase = 'idle';
@@ -972,20 +1241,7 @@ class BossSystem {
       return;
     }
 
-    this.activeBoss = {
-      ...bossConfig,
-      baseX: bossConfig.x,
-      baseY: bossConfig.y,
-      w: bossConfig.w ?? 72,
-      h: bossConfig.h ?? 82,
-      maxHp: bossConfig.maxHp ?? 100,
-      hp: bossConfig.maxHp ?? 100,
-      dir: bossConfig.dir ?? -1,
-      speed: bossConfig.speed ?? 120,
-      hurtTimer: 0,
-      defeatTimer: 0,
-      defeated: false,
-    };
+    this.activeBoss = this._initEntity(bossConfig);
     this.phase = bossConfig.initialPhase ?? 'patrol';
     this.phaseTimer = 0;
   }
@@ -995,24 +1251,100 @@ class BossSystem {
     this.phaseTimer = 0;
   }
 
-  damage(amount) {
-    if (!this.activeBoss || this.activeBoss.defeated || this.activeBoss.hurtTimer > 0) return false;
-    this.activeBoss.hp = Math.max(0, this.activeBoss.hp - amount);
-    this.activeBoss.hurtTimer = 0.45;
-    if (this.activeBoss.hp === 0) {
-      this.activeBoss.defeated = true;
-      this.activeBoss.defeatTimer = 1.2;
-      this.phase = 'defeated';
+  damageEntity(entity, amount) {
+    if (!entity || entity.defeated || entity.hurtTimer > 0) return false;
+    entity.hp = Math.max(0, entity.hp - amount);
+    entity.hurtTimer = 0.42;
+    if (entity.hp === 0) {
+      entity.defeated = true;
+      entity.defeatTimer = 1.0;
+      entity.phase = 'defeated';
+      if (!entity.isMini) {
+        this.projectiles = [];
+        this.phase = 'defeated';
+      }
       return true;
     }
-    if (this.activeBoss.hp <= this.activeBoss.maxHp * 0.5) {
-      this.phase = 'enraged';
+    if (entity.hp <= entity.maxHp * 0.5) {
+      entity.phase = 'enraged';
+      if (!entity.isMini) this.phase = 'enraged';
     }
     return false;
   }
 
-  update(dt, player, { onPlayerHit, onBossHit, onDefeated } = {}) {
-    const boss = this.activeBoss;
+  damage(amount) {
+    return this.damageEntity(this.activeBoss, amount);
+  }
+
+  _spawnOrb(x, y, vx, vy, r = 8, color = '#ff9f43') {
+    this.projectiles.push({ x, y, vx, vy, r, color, life: 4.5 });
+  }
+
+  _fireAimedVolley(boss, player, count, spreadRad, speed) {
+    const cx = boss.x + boss.w / 2;
+    const cy = boss.y + boss.h * 0.45;
+    const px = player ? player.x + player.w / 2 : cx + boss.dir * 100;
+    const py = player ? player.y + player.h / 2 : cy;
+    const baseAngle = Math.atan2(py - cy, px - cx);
+    const start = -((count - 1) * spreadRad) / 2;
+    for (let i = 0; i < count; i++) {
+      const a = baseAngle + start + i * spreadRad;
+      this._spawnOrb(cx, cy, Math.cos(a) * speed, Math.sin(a) * speed);
+    }
+  }
+
+  _fireRadialVolley(boss, count, speed, offsetAngle = 0) {
+    const cx = boss.x + boss.w / 2;
+    const cy = boss.y + boss.h * 0.45;
+    for (let i = 0; i < count; i++) {
+      const a = offsetAngle + (i * Math.PI * 2) / count;
+      this._spawnOrb(cx, cy, Math.cos(a) * speed, Math.sin(a) * speed, 8, '#ffe3a3');
+    }
+  }
+
+  _updateProjectiles(dt, player, onPlayerHit) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0 || p.x < -40 || p.x > 1320 || p.y < -40 || p.y > 760) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      if (player) {
+        const px = player.x + player.w / 2;
+        const py = player.y + player.h / 2;
+        if (Math.hypot(px - p.x, py - p.y) < p.r + 12) {
+          this.projectiles.splice(i, 1);
+          if (onPlayerHit) onPlayerHit(this.activeBoss);
+          return;
+        }
+      }
+    }
+  }
+
+  update(dt, player, { onPlayerHit, onBossHit, onDefeated, onMiniDefeated } = {}) {
+    for (const mini of this.miniBosses) {
+      this._stepEntity(mini, dt, player, {
+        onPlayerHit,
+        onBossHit,
+        onDefeated: onMiniDefeated,
+      });
+    }
+
+    if (this.activeBoss) {
+      this._stepEntity(this.activeBoss, dt, player, {
+        onPlayerHit,
+        onBossHit,
+        onDefeated,
+      });
+    }
+
+    this._updateProjectiles(dt, player, onPlayerHit);
+  }
+
+  _stepEntity(boss, dt, player, { onPlayerHit, onBossHit, onDefeated } = {}) {
     if (!boss) return;
 
     if (boss.hurtTimer > 0) {
@@ -1029,9 +1361,29 @@ class BossSystem {
       return;
     }
 
-    this.phaseTimer += dt;
-    const speedMult = this.phase === 'enraged' ? 1.55 : 1;
-    boss.x += boss.speed * speedMult * boss.dir * dt;
+    boss.phaseTimer += dt;
+    if (!boss.isMini) this.phaseTimer = boss.phaseTimer;
+    const enraged = boss.phase === 'enraged';
+    const speedMult = enraged ? 1.45 : 1;
+    const pattern = boss.pattern || 'patrol';
+
+    // Movement & attack state machine
+    if (boss.windupTimer > 0) {
+      boss.windupTimer = Math.max(0, boss.windupTimer - dt);
+      if (boss.windupTimer === 0) {
+        boss.dashTimer = 0.48;
+        if (player) {
+          boss.dir = player.x + player.w / 2 >= boss.x + boss.w / 2 ? 1 : -1;
+        }
+      }
+    } else if (boss.dashTimer > 0) {
+      boss.dashTimer = Math.max(0, boss.dashTimer - dt);
+      boss.x += boss.speed * 2.8 * speedMult * boss.dir * dt;
+    } else {
+      // Standard patrol/hover horizontal motion
+      boss.x += boss.speed * speedMult * boss.dir * dt;
+    }
+
     if (boss.x <= boss.minX) {
       boss.x = boss.minX;
       boss.dir = 1;
@@ -1039,15 +1391,69 @@ class BossSystem {
       boss.x = boss.maxX - boss.w;
       boss.dir = -1;
     }
-    boss.y = boss.baseY + Math.sin(this.phaseTimer * (this.phase === 'enraged' ? 6 : 3)) * 8;
+
+    // Vertical motion (hovering vs leaping vs grounded bob)
+    if (pattern === 'hover' || pattern === 'hover_volley' || pattern === 'orb_volley' || pattern === 'teleport_volley') {
+      boss.y = boss.baseY + Math.sin(this.phaseTimer * (enraged ? 4.2 : 2.8)) * 34;
+    } else if (boss.y < boss.baseY || boss.vy !== 0) {
+      boss.vy += 1280 * dt;
+      boss.y += boss.vy * dt;
+      if (boss.y >= boss.baseY) {
+        boss.y = boss.baseY;
+        boss.vy = 0;
+      }
+    } else {
+      boss.y = boss.baseY + Math.sin(this.phaseTimer * (enraged ? 6 : 3)) * 5;
+    }
+
+    // Periodic special attacks
+    boss.attackTimer -= dt * (enraged ? 1.35 : 1);
+    if (boss.attackTimer <= 0) {
+      if (pattern === 'charge' || pattern === 'charge_volley') {
+        boss.windupTimer = 0.45;
+        if (pattern === 'charge_volley') {
+          this._fireAimedVolley(boss, player, enraged ? 3 : 2, 0.25, 250);
+        }
+        boss.attackTimer = 2.6;
+      } else if (pattern === 'leap' || pattern === 'leap_volley') {
+        if (boss.y >= boss.baseY - 2) {
+          boss.vy = -560;
+          if (pattern === 'leap_volley') {
+            this._fireAimedVolley(boss, player, enraged ? 4 : 3, 0.26, 240);
+          }
+        }
+        boss.attackTimer = 2.4;
+      } else if (pattern === 'orb_volley' || pattern === 'hover_volley') {
+        this._fireAimedVolley(boss, player, enraged ? 3 : 2, 0.28, 235);
+        boss.attackTimer = 2.2;
+      } else if (pattern === 'teleport_volley') {
+        const span = boss.maxX - boss.minX - boss.w;
+        boss.x = boss.minX + Math.random() * Math.max(40, span);
+        this._fireAimedVolley(boss, player, enraged ? 3 : 2, 0.3, 245);
+        boss.attackTimer = 2.3;
+      } else if (pattern === 'multi') {
+        const cycle = Math.floor(this.phaseTimer) % 3;
+        if (cycle === 0) {
+          this._fireRadialVolley(boss, enraged ? 8 : 6, 230, this.phaseTimer);
+        } else if (cycle === 1) {
+          boss.windupTimer = 0.38;
+        } else if (boss.y >= boss.baseY - 2) {
+          boss.vy = -580;
+          this._fireAimedVolley(boss, player, 3, 0.24, 260);
+        }
+        boss.attackTimer = 1.9;
+      } else {
+        boss.attackTimer = 2.5;
+      }
+    }
 
     if (!player || !aabbOverlap(player, boss)) return;
 
-    // Player stomps the boss from above
+    // Player stomps the boss or mini-boss from above
     const playerBottom = player.y + player.h;
-    if (player.vy > 0 && playerBottom - boss.y < 28) {
-      player.vy = -520;
-      const killed = this.damage(25);
+    if (player.vy > 0 && playerBottom - boss.y < 30) {
+      player.vy = -530;
+      const killed = this.damageEntity(boss, 25);
       if (onBossHit) onBossHit(boss, killed);
     } else if (onPlayerHit && boss.hurtTimer <= 0) {
       onPlayerHit(boss);
@@ -1303,7 +1709,11 @@ class Renderer {
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
     this._drawEnemies(ctx, level.enemies, t);
+    for (const mini of state.miniBosses || []) {
+      this._drawBoss(ctx, mini, t);
+    }
     this._drawBoss(ctx, state.boss, t);
+    this._drawBossProjectiles(ctx, state.bossProjectiles, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
@@ -2127,42 +2537,145 @@ class Renderer {
     if (!boss || (boss.defeated && boss.defeatTimer <= 0)) return;
     ctx.save();
     if (boss.defeated) {
-      ctx.globalAlpha = Math.max(0, boss.defeatTimer / 1.2);
+      ctx.globalAlpha = Math.max(0, boss.defeatTimer / 1.25);
     } else if (boss.hurtTimer > 0) {
-      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 40);
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 42);
     }
 
     const cx = boss.x + boss.w / 2;
     const cy = boss.y + boss.h / 2;
+    const design = boss.design || 'warden';
 
-    // Warm boss aura
-    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 78);
-    g.addColorStop(0, 'rgba(247, 152, 68, 0.35)');
-    g.addColorStop(1, 'rgba(140, 48, 22, 0)');
+    // Telegraph windup glow when charging
+    const auraColor =
+      boss.windupTimer > 0
+        ? 'rgba(255, 110, 60, 0.55)'
+        : design === 'serpent' || design === 'golem'
+          ? 'rgba(79, 175, 180, 0.32)'
+          : 'rgba(247, 152, 68, 0.35)';
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 82);
+    g.addColorStop(0, auraColor);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 82, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ornate ceramic colossus body
-    ctx.fillStyle = '#5c2817';
-    ctx.beginPath();
-    ctx.roundRect(boss.x, boss.y, boss.w, boss.h, 16);
-    ctx.fill();
+    // Color theme per boss archetype
+    const bodyColors = {
+      warden: '#5c2817',
+      serpent: '#19545e',
+      bull: '#6e2318',
+      mask: '#ece2cd',
+      golem: '#1c4d52',
+      weaver: '#7c4b18',
+      djinn: '#242938',
+      hydra: '#612d21',
+      automaton: '#d8ccb2',
+      iris_sovereign: '#183d46',
+    };
+    ctx.fillStyle = bodyColors[design] || '#5c2817';
     ctx.strokeStyle = PALETTE.goldInlay;
     ctx.lineWidth = 3;
-    ctx.stroke();
 
-    // Crowned iris crest
-    ctx.fillStyle = PALETTE.amberBright;
+    if (design === 'serpent') {
+      // Undulating 3-segment ceramic serpent
+      for (let i = 2; i >= 0; i--) {
+        const sx = cx - boss.dir * i * 20;
+        const sy = cy + Math.sin(t * 6 + i * 1.1) * 8;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 22 - i * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (design === 'mask') {
+      // Dual-faced porcelain mask
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, boss.w * 0.48, boss.h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.jadeGlaze;
+      ctx.beginPath();
+      ctx.arc(cx - 12, cy - 6, 5, 0, Math.PI * 2);
+      ctx.arc(cx + 12, cy - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (design === 'iris_sovereign') {
+      // Multi-ringed Golden Iris Sovereign
+      ctx.beginPath();
+      ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 1.4);
+      ctx.strokeStyle = PALETTE.amberBright;
+      ctx.setLineDash([16, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Heavy ceramic colossus / bull / golem / automaton silhouette
+      ctx.beginPath();
+      ctx.roundRect(boss.x, boss.y, boss.w, boss.h, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      if (design === 'bull' || design === 'hydra') {
+        // Golden horns / crests
+        ctx.fillStyle = PALETTE.amberBright;
+        ctx.beginPath();
+        ctx.moveTo(boss.x + 12, boss.y + 8);
+        ctx.lineTo(boss.x - 4, boss.y - 16);
+        ctx.lineTo(boss.x + 24, boss.y + 2);
+        ctx.moveTo(boss.x + boss.w - 12, boss.y + 8);
+        ctx.lineTo(boss.x + boss.w + 4, boss.y - 16);
+        ctx.lineTo(boss.x + boss.w - 24, boss.y + 2);
+        ctx.fill();
+      }
+    }
+
+    // Glowing iris eye / core
+    ctx.fillStyle = boss.windupTimer > 0 ? '#ff6b42' : PALETTE.amberBright;
     ctx.beginPath();
-    ctx.arc(cx, boss.y + 28, 12, 0, Math.PI * 2);
+    ctx.arc(cx, boss.y + boss.h * 0.36, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#1b0d08';
     ctx.beginPath();
-    ctx.arc(cx + boss.dir * 3, boss.y + 28, 5, 0, Math.PI * 2);
+    ctx.arc(cx + boss.dir * 3, boss.y + boss.h * 0.36, 4.2, 0, Math.PI * 2);
     ctx.fill();
+
+    // Compact overhead health bar for mini-bosses
+    if (boss.isMini && !boss.defeated) {
+      const bw = 46;
+      const ratio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      ctx.fillStyle = 'rgba(6, 19, 23, 0.85)';
+      ctx.fillRect(cx - bw / 2, boss.y - 12, bw, 5);
+      ctx.fillStyle = PALETTE.amber;
+      ctx.fillRect(cx - bw / 2, boss.y - 12, bw * ratio, 5);
+    }
     ctx.restore();
+  }
+
+  _drawBossProjectiles(ctx, projectiles, t) {
+    if (!projectiles || projectiles.length === 0) return;
+    for (const p of projectiles) {
+      ctx.save();
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r * 2.2);
+      g.addColorStop(0, '#fff7dc');
+      g.addColorStop(0.5, p.color || '#ff9f43');
+      g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff5d1';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   _drawBossHud(ctx, boss) {
@@ -2513,7 +3026,7 @@ class Game {
     this.interactions = new InteractionSystem();
     this.state = new GameState(this.chambers.load(0));
 
-    this.bosses.load(this.state.level.boss);
+    this.bosses.load(this.state.level.boss, this.state.level.miniBosses);
     this._seedAmbientMotes();
     this._emitHud();
 
@@ -2629,7 +3142,7 @@ class Game {
     }
 
     this.state.setChamber(chamber);
-    this.bosses.load(chamber.boss);
+    this.bosses.load(chamber.boss, chamber.miniBosses);
     this._seedAmbientMotes();
     this._emitHud();
   }
@@ -2666,6 +3179,8 @@ class Game {
       portalUnlocked: this.state.portalUnlocked,
       activeInteraction: this.interactions.activeTarget,
       boss: this.bosses.activeBoss,
+      miniBosses: this.bosses.miniBosses,
+      bossProjectiles: this.bosses.projectiles,
       camera: this.state.camera,
       fadeAlpha: this.fadeAlpha,
     });
@@ -2737,14 +3252,26 @@ class Game {
         this._spawnBurst(boss.x + boss.w / 2, boss.y + 18, killed ? 28 : 14, PALETTE.amberBright, 190);
       },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
+      onMiniDefeated: (mini) => {
+        this.progression.setFlag(`miniboss:${mini.id}:defeated`);
+        // Drop a bonus collectible reward where the mini-boss fell
+        level.shards.push({
+          id: `reward-${mini.id}`,
+          x: mini.x + mini.w / 2,
+          y: mini.y + mini.h / 2,
+          kind: mini.rewardKind || 'treasure',
+          collected: false,
+        });
+        this._emitHud();
+      },
     });
 
-    // Puzzles & chamber transition
+    // Puzzles & chamber transition (gate/portal unlock also waits for chamber boss defeat)
     updatePlates(level, player, dt, { onBurst });
-    this.state.portalUnlocked = isPortalUnlocked(level);
+    this.state.portalUnlocked = isPortalUnlocked(level, this.bosses.activeBoss);
     stepGates(level.gates, this.state.portalUnlocked, dt);
 
-    const enteredPortal = updatePortal(level, player, dt);
+    const enteredPortal = updatePortal(level, player, dt, this.bosses.activeBoss);
     if (enteredPortal) {
       this.progression.markChamberCleared(level.id);
       if (this.chambers.hasNext()) {

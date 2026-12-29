@@ -29,7 +29,7 @@ export class Game {
     this.interactions = new InteractionSystem();
     this.state = new GameState(this.chambers.load(0));
 
-    this.bosses.load(this.state.level.boss);
+    this.bosses.load(this.state.level.boss, this.state.level.miniBosses);
     this._seedAmbientMotes();
     this._emitHud();
 
@@ -145,7 +145,7 @@ export class Game {
     }
 
     this.state.setChamber(chamber);
-    this.bosses.load(chamber.boss);
+    this.bosses.load(chamber.boss, chamber.miniBosses);
     this._seedAmbientMotes();
     this._emitHud();
   }
@@ -182,6 +182,8 @@ export class Game {
       portalUnlocked: this.state.portalUnlocked,
       activeInteraction: this.interactions.activeTarget,
       boss: this.bosses.activeBoss,
+      miniBosses: this.bosses.miniBosses,
+      bossProjectiles: this.bosses.projectiles,
       camera: this.state.camera,
       fadeAlpha: this.fadeAlpha,
     });
@@ -253,14 +255,26 @@ export class Game {
         this._spawnBurst(boss.x + boss.w / 2, boss.y + 18, killed ? 28 : 14, PALETTE.amberBright, 190);
       },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
+      onMiniDefeated: (mini) => {
+        this.progression.setFlag(`miniboss:${mini.id}:defeated`);
+        // Drop a bonus collectible reward where the mini-boss fell
+        level.shards.push({
+          id: `reward-${mini.id}`,
+          x: mini.x + mini.w / 2,
+          y: mini.y + mini.h / 2,
+          kind: mini.rewardKind || 'treasure',
+          collected: false,
+        });
+        this._emitHud();
+      },
     });
 
-    // Puzzles & chamber transition
+    // Puzzles & chamber transition (gate/portal unlock also waits for chamber boss defeat)
     updatePlates(level, player, dt, { onBurst });
-    this.state.portalUnlocked = isPortalUnlocked(level);
+    this.state.portalUnlocked = isPortalUnlocked(level, this.bosses.activeBoss);
     stepGates(level.gates, this.state.portalUnlocked, dt);
 
-    const enteredPortal = updatePortal(level, player, dt);
+    const enteredPortal = updatePortal(level, player, dt, this.bosses.activeBoss);
     if (enteredPortal) {
       this.progression.markChamberCleared(level.id);
       if (this.chambers.hasNext()) {

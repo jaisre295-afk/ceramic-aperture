@@ -17,9 +17,10 @@ export function evaluateResonance(focus, angle, targetFocus = 70, targetAngle = 
 
 /**
  * Check whether all required pressure plates in the chamber are depressed
- * or the Golden Iris resonance puzzle is aligned.
+ * or the Golden Iris resonance puzzle is aligned, and any chamber boss is defeated.
  */
-export function isPortalUnlocked(level) {
+export function isPortalUnlocked(level, boss = null) {
+  if (boss && !boss.defeated) return false;
   if (level.resonanceUnlocked) return true;
   if (!level.plates || level.plates.length === 0) return true;
   return level.plates.every((p) => p.pressed);
@@ -53,8 +54,8 @@ export function updatePlates(level, player, dt, { onBurst } = {}) {
 /**
  * Animate the chamber's Aperture Portal and report whether the player entered it.
  */
-export function updatePortal(level, player, dt) {
-  const unlocked = isPortalUnlocked(level);
+export function updatePortal(level, player, dt, boss = null) {
+  const unlocked = isPortalUnlocked(level, boss);
   const portal = level.portal;
   const openTarget = unlocked ? 1 : 0;
   portal.openAmount += (openTarget - portal.openAmount) * Math.min(1, dt * 4);
