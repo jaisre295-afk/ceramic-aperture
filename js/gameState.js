@@ -12,12 +12,17 @@ export class GameState {
     this.player = createPlayer(initialChamber.spawn);
     this.particles = [];
     this.portalUnlocked = false;
+    this.camera = { x: 0, y: 0, targetX: 0, targetY: 0 };
   }
 
   setChamber(chamber) {
     this.level = chamber;
     this.player = createPlayer(chamber.spawn);
     this.portalUnlocked = false;
+    this.camera.x = 0;
+    this.camera.y = 0;
+    this.camera.targetX = 0;
+    this.camera.targetY = 0;
   }
 
   getHudSnapshot() {

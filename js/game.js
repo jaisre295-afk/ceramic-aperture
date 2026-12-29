@@ -157,6 +157,7 @@ export class Game {
       portalUnlocked: this.state.portalUnlocked,
       activeInteraction: this.interactions.activeTarget,
       boss: this.bosses.activeBoss,
+      camera: this.state.camera,
     });
 
     this.input.clearFrame();
@@ -210,7 +211,24 @@ export class Game {
       }
     }
 
+    this._updateCamera(dt);
     this._updateParticles(dt);
+  }
+
+  _updateCamera(dt) {
+    const cam = this.state.camera;
+    const { level, player } = this.state;
+    const levelW = level.width || WORLD.WIDTH;
+    const maxCamX = Math.max(0, levelW - WORLD.WIDTH);
+
+    // Gentle look-ahead in the facing direction
+    const lookAhead = player.facing * 52;
+    const desiredX = player.x + player.w / 2 + lookAhead - WORLD.WIDTH / 2;
+    cam.targetX = Math.max(0, Math.min(maxCamX, desiredX));
+
+    // Smooth exponential damping
+    const smooth = 1 - Math.exp(-6.5 * dt);
+    cam.x += (cam.targetX - cam.x) * smooth;
   }
 
   _handleGlobalKeys() {

@@ -42,9 +42,17 @@ export class Renderer {
 
     const t = state.time;
     const level = state.level;
+    const camX = state.camera ? state.camera.x : 0;
+    const camY = state.camera ? state.camera.y : 0;
+    const parallaxOffset = ((state.player.x - WORLD.WIDTH / 2) * 0.04) + camX;
 
-    this._drawTempleBackdrop(ctx, level, t);
-    this._drawLightShafts(ctx, level, t);
+    // Parallax temple backdrop
+    this._drawTempleBackdrop(ctx, level, t, parallaxOffset * 0.22);
+    this._drawLightShafts(ctx, level, t, parallaxOffset * 0.38);
+
+    // World-space gameplay layer
+    ctx.save();
+    ctx.translate(-camX, -camY);
     this._drawColumns(ctx, level);
     this._drawLanterns(ctx, level, t);
     this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
@@ -54,12 +62,15 @@ export class Renderer {
     this._drawShards(ctx, level.shards, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
-    this._drawAtmosphereOverlay(ctx, level, t);
+    ctx.restore();
+
+    // Five layered atmospheric fog planes + embers + vignette
+    this._drawAtmosphereOverlay(ctx, level, t, parallaxOffset);
 
     ctx.restore();
   }
 
-  _drawTempleBackdrop(ctx, level, t) {
+  _drawTempleBackdrop(ctx, level, t, px = 0) {
     // Deep teal vertical glaze gradient
     const bg = ctx.createLinearGradient(0, 0, 0, WORLD.HEIGHT);
     bg.addColorStop(0, '#07181e');
@@ -68,8 +79,9 @@ export class Renderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
 
-    // Subtle arched temple recesses in the background
+    // Subtle arched temple recesses in the background (with parallax shift)
     ctx.save();
+    ctx.translate(-px, 0);
     ctx.strokeStyle = 'rgba(79, 145, 155, 0.14)';
     ctx.lineWidth = 2;
     const archCount = 5;
@@ -190,10 +202,12 @@ export class Renderer {
     ctx.lineTo(kilnX + 58, kilnBaseY);
     ctx.stroke();
     ctx.restore();
+    ctx.restore();
   }
 
-  _drawLightShafts(ctx, level, t) {
+  _drawLightShafts(ctx, level, t, px = 0) {
     ctx.save();
+    ctx.translate(-px, 0);
     for (const l of level.lanterns) {
       const sway = Math.sin(t * 0.9 + l.x * 0.01) * 8;
       const grad = ctx.createLinearGradient(l.x, l.y, l.x + sway, WORLD.HEIGHT);
@@ -791,14 +805,25 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  _drawAtmosphereOverlay(ctx, level, t) {
-    // Low drifting temple fog along the chamber floor
-    const fogGrad = ctx.createLinearGradient(0, WORLD.HEIGHT - 160, 0, WORLD.HEIGHT - 40);
-    fogGrad.addColorStop(0, 'rgba(19, 55, 65, 0)');
-    fogGrad.addColorStop(0.65, 'rgba(31, 84, 96, 0.16)');
-    fogGrad.addColorStop(1, 'rgba(247, 181, 82, 0.08)');
-    ctx.fillStyle = fogGrad;
-    ctx.fillRect(0, WORLD.HEIGHT - 160, WORLD.WIDTH, 120);
+  _drawAtmosphereOverlay(ctx, level, t, px = 0) {
+    // Five layered atmospheric fog planes with parallax & gentle drift
+    const fogLayers = [
+      { y: WORLD.HEIGHT - 300, h: 120, color: 'rgba(13, 44, 54, 0.08)', speed: 8, parallax: 0.12 },
+      { y: WORLD.HEIGHT - 240, h: 120, color: 'rgba(19, 58, 69, 0.10)', speed: 13, parallax: 0.22 },
+      { y: WORLD.HEIGHT - 190, h: 110, color: 'rgba(28, 76, 88, 0.11)', speed: 18, parallax: 0.34 },
+      { y: WORLD.HEIGHT - 140, h: 95, color: 'rgba(214, 152, 68, 0.06)', speed: 24, parallax: 0.48 },
+      { y: WORLD.HEIGHT - 96, h: 80, color: 'rgba(247, 181, 82, 0.08)', speed: 30, parallax: 0.65 },
+    ];
+    for (let i = 0; i < fogLayers.length; i++) {
+      const f = fogLayers[i];
+      const drift = Math.sin(t * 0.35 + i * 1.4) * f.speed - px * f.parallax;
+      const g = ctx.createLinearGradient(0, f.y, 0, f.y + f.h);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, f.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(drift - 120, f.y, WORLD.WIDTH + 240, f.h);
+    }
 
     // Subtle rising kiln embers
     ctx.save();
