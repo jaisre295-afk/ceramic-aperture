@@ -736,9 +736,25 @@ function updatePlayer(player, level, input, dt, { onBurst } = {}) {
 
 
 /**
- * Check whether all required pressure plates in the chamber are depressed.
+ * Evaluate Focus Slider (0-100) and Iris Dial (0-360) alignment.
+ * Returns 'resonant' | 'near' | 'dim'.
+ */
+function evaluateResonance(focus, angle, targetFocus = 70, targetAngle = 180) {
+  const fDiff = Math.abs(focus - targetFocus);
+  const rawAngleDiff = Math.abs(angle - targetAngle) % 360;
+  const aDiff = Math.min(rawAngleDiff, 360 - rawAngleDiff);
+
+  if (fDiff <= 8 && aDiff <= 18) return 'resonant';
+  if (fDiff <= 18 && aDiff <= 36) return 'near';
+  return 'dim';
+}
+
+/**
+ * Check whether all required pressure plates in the chamber are depressed
+ * or the Golden Iris resonance puzzle is aligned.
  */
 function isPortalUnlocked(level) {
+  if (level.resonanceUnlocked) return true;
   if (!level.plates || level.plates.length === 0) return true;
   return level.plates.every((p) => p.pressed);
 }
@@ -2552,7 +2568,12 @@ function updateApertureReadout() {
   irisFocusVal.textContent = `${f}%`;
   irisDialVal.textContent = `${d}Â°`;
   const aligned = Math.abs(f - 70) <= 8 && Math.abs(d - 180) <= 18;
+  const near = !aligned && Math.abs(f - 70) <= 18 && Math.abs(d - 180) <= 36;
   apertureControls.classList.toggle('aligned', aligned);
+  apertureControls.dataset.state = aligned ? 'resonant' : near ? 'near' : 'dim';
+  if (typeof game !== 'undefined' && game.state && game.state.level) {
+    game.state.level.resonanceUnlocked = aligned;
+  }
 }
 
 irisFocus.addEventListener('input', updateApertureReadout);

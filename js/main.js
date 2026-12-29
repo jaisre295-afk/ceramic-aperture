@@ -45,7 +45,12 @@ function updateApertureReadout() {
   irisFocusVal.textContent = `${f}%`;
   irisDialVal.textContent = `${d}°`;
   const aligned = Math.abs(f - 70) <= 8 && Math.abs(d - 180) <= 18;
+  const near = !aligned && Math.abs(f - 70) <= 18 && Math.abs(d - 180) <= 36;
   apertureControls.classList.toggle('aligned', aligned);
+  apertureControls.dataset.state = aligned ? 'resonant' : near ? 'near' : 'dim';
+  if (typeof game !== 'undefined' && game.state && game.state.level) {
+    game.state.level.resonanceUnlocked = aligned;
+  }
 }
 
 irisFocus.addEventListener('input', updateApertureReadout);
