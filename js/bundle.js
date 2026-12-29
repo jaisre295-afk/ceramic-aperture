@@ -1643,6 +1643,169 @@ class GameState {
 }
 
 
+  // --- skins.js ---
+/**
+ * Six collectible character skins with unique color palettes, aura glows,
+ * and unlock/save persistence in localStorage.
+ */
+const SKINS_STORAGE_KEY = 'ceramic-aperture-skins';
+const SKINS = [
+  {
+    id: 'ceramic',
+    name: 'Ceramic',
+    cost: 0,
+    headTop: '#fffdf7',
+    headMid: '#f2ead9',
+    headShade: '#d1c4aa',
+    trim: '#9e5338',
+    collar: '#1f5460',
+    scarf: '#4f919b',
+    core: '#ffe3a3',
+    aura: 'rgba(247, 181, 82, 0.24)',
+    feet: '#69321f',
+    eye: '#0b2228',
+    blush: 'rgba(218, 122, 92, 0.42)',
+  },
+  {
+    id: 'fire',
+    name: 'Fire',
+    cost: 2,
+    headTop: '#ffe8cc',
+    headMid: '#f79d42',
+    headShade: '#b84118',
+    trim: '#ffd166',
+    collar: '#6e1d0e',
+    scarf: '#ff5d2e',
+    core: '#fff3b0',
+    aura: 'rgba(255, 108, 42, 0.34)',
+    feet: '#4f150a',
+    eye: '#2d0c06',
+    blush: 'rgba(255, 90, 50, 0.48)',
+  },
+  {
+    id: 'ice',
+    name: 'Ice',
+    cost: 4,
+    headTop: '#f2fcff',
+    headMid: '#bce8f5',
+    headShade: '#6eb4d1',
+    trim: '#e0f7ff',
+    collar: '#205b7a',
+    scarf: '#6bd8f2',
+    core: '#ffffff',
+    aura: 'rgba(130, 224, 255, 0.34)',
+    feet: '#1a4963',
+    eye: '#082436',
+    blush: 'rgba(125, 200, 235, 0.48)',
+  },
+  {
+    id: 'thunder',
+    name: 'Thunder',
+    cost: 6,
+    headTop: '#fffbe0',
+    headMid: '#f7db4f',
+    headShade: '#c29315',
+    trim: '#5b42a6',
+    collar: '#2c1f5e',
+    scarf: '#9c78ff',
+    core: '#ffffff',
+    aura: 'rgba(255, 230, 90, 0.34)',
+    feet: '#2c1f5e',
+    eye: '#1c1240',
+    blush: 'rgba(170, 130, 255, 0.42)',
+  },
+  {
+    id: 'shadow',
+    name: 'Shadow',
+    cost: 8,
+    headTop: '#564d6e',
+    headMid: '#2d2640',
+    headShade: '#141021',
+    trim: '#a478e8',
+    collar: '#1b142e',
+    scarf: '#794bc4',
+    core: '#d5a8ff',
+    aura: 'rgba(145, 92, 235, 0.34)',
+    feet: '#0e0b17',
+    eye: '#e6ccff',
+    blush: 'rgba(165, 110, 240, 0.38)',
+  },
+  {
+    id: 'nature',
+    name: 'Nature',
+    cost: 10,
+    headTop: '#efffdf',
+    headMid: '#8fd182',
+    headShade: '#3d7d47',
+    trim: '#d9a455',
+    collar: '#24522e',
+    scarf: '#52b768',
+    core: '#fff0a8',
+    aura: 'rgba(110, 215, 130, 0.32)',
+    feet: '#4a3520',
+    eye: '#122e18',
+    blush: 'rgba(242, 145, 120, 0.42)',
+  },
+];
+class SkinManager {
+  constructor() {
+    this.unlocked = new Set(['ceramic']);
+    this.selectedId = 'ceramic';
+    this.load();
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(SKINS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.unlocked)) {
+        this.unlocked = new Set(['ceramic', ...parsed.unlocked]);
+      }
+      if (parsed.selectedId && this.unlocked.has(parsed.selectedId)) {
+        this.selectedId = parsed.selectedId;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  save() {
+    try {
+      localStorage.setItem(
+        SKINS_STORAGE_KEY,
+        JSON.stringify({
+          unlocked: Array.from(this.unlocked),
+          selectedId: this.selectedId,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  getActiveSkin() {
+    return SKINS.find((s) => s.id === this.selectedId) || SKINS[0];
+  }
+
+  isUnlocked(id) {
+    return this.unlocked.has(id);
+  }
+
+  unlock(id) {
+    this.unlocked.add(id);
+    this.save();
+  }
+
+  select(id) {
+    if (!this.unlocked.has(id)) return false;
+    this.selectedId = id;
+    this.save();
+    return true;
+  }
+}
+
+
   // --- renderer.js ---
 
 /**
@@ -1714,7 +1877,7 @@ class Renderer {
     }
     this._drawBoss(ctx, state.boss, t);
     this._drawBossProjectiles(ctx, state.bossProjectiles, t);
-    this._drawPlayer(ctx, state.player, t);
+    this._drawPlayer(ctx, state.player, t, state.skin);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
 
@@ -1940,7 +2103,7 @@ class Renderer {
       ctx.fill();
 
       // Ceramic lantern housing
-      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.fillStyle = sk.feet;
       ctx.beginPath();
       ctx.moveTo(lx - 14, ly - 12);
       ctx.lineTo(lx + 14, ly - 12);
@@ -2342,7 +2505,7 @@ class Renderer {
       const y = plate.y + depress;
 
       // Base socket
-      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.fillStyle = sk.feet;
       ctx.fillRect(plate.x - 4, plate.y + plate.h - 4, plate.w + 8, 6);
 
       // Glow when active
@@ -2711,7 +2874,20 @@ class Renderer {
     ctx.restore();
   }
 
-  _drawPlayer(ctx, p, t) {
+  _drawPlayer(ctx, p, t, skin = null) {
+    const sk = skin || {
+      headTop: '#fffdf7',
+      headMid: PALETTE.ivory,
+      headShade: '#d1c4aa',
+      trim: PALETTE.terracotta,
+      collar: PALETTE.jadeGlaze,
+      scarf: PALETTE.seafoamRim,
+      core: PALETTE.amberBright,
+      aura: 'rgba(247, 181, 82, 0.24)',
+      feet: PALETTE.terracottaDark,
+      eye: PALETTE.deepTeal,
+      blush: 'rgba(218, 122, 92, 0.42)',
+    };
     const cx = p.x + p.w / 2;
     const state = p.animState || 'idle';
     const animT = p.animTime || t;
@@ -2752,7 +2928,7 @@ class Renderer {
 
     // Ambient warm lantern aura around the character
     const glow = ctx.createRadialGradient(0, -p.h / 2, 4, 0, -p.h / 2, 46);
-    glow.addColorStop(0, 'rgba(247, 181, 82, 0.24)');
+    glow.addColorStop(0, sk.aura);
     glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -2766,7 +2942,7 @@ class Renderer {
     const scarfDir = -facing;
     const scarfWave = Math.sin(t * (state === 'run' ? 14 : 7)) * (state === 'run' ? 6 : 3.5);
     const scarfLen = state === 'run' ? 28 : state === 'walk' ? 22 : 17;
-    ctx.strokeStyle = PALETTE.seafoamRim;
+    ctx.strokeStyle = sk.scarf;
     ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -2785,7 +2961,7 @@ class Renderer {
     const leftFootY = state === 'jump' ? -7 : Math.min(0, isMoving ? -stride * 4 : 0);
     const rightFootY = state === 'jump' ? -4 : Math.min(0, isMoving ? stride * 4 : 0);
 
-    ctx.fillStyle = PALETTE.terracottaDark;
+    ctx.fillStyle = sk.feet;
     ctx.beginPath();
     ctx.ellipse(leftFootX, leftFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
     ctx.ellipse(rightFootX, rightFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
@@ -2803,9 +2979,9 @@ class Renderer {
 
     // Handcrafted porcelain tunic body
     const bodyGrad = ctx.createLinearGradient(-12, -p.h + 18, 12, -4);
-    bodyGrad.addColorStop(0, '#fffaf0');
-    bodyGrad.addColorStop(0.55, PALETTE.ivory);
-    bodyGrad.addColorStop(1, '#cfc3ab');
+    bodyGrad.addColorStop(0, sk.headTop);
+    bodyGrad.addColorStop(0.55, sk.headMid);
+    bodyGrad.addColorStop(1, sk.headShade);
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
     ctx.moveTo(-11, -6);
@@ -2815,16 +2991,16 @@ class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Terracotta tunic hem & jade glaze collar
-    ctx.fillStyle = PALETTE.terracotta;
+    // Tunic hem & collar
+    ctx.fillStyle = sk.trim;
     ctx.fillRect(-11, -11, 22, 5);
-    ctx.fillStyle = PALETTE.jadeGlaze;
+    ctx.fillStyle = sk.collar;
     ctx.beginPath();
     ctx.roundRect(-10, -p.h + 20, 20, 6, 3);
     ctx.fill();
 
-    // Painted ceramic diamond motif + warm amber core on chest
-    ctx.fillStyle = PALETTE.amberBright;
+    // Painted ceramic diamond motif + warm core on chest
+    ctx.fillStyle = sk.core;
     ctx.beginPath();
     ctx.arc(facing * 3, -p.h + 32, 3.8, 0, Math.PI * 2);
     ctx.fill();
@@ -2854,16 +3030,16 @@ class Renderer {
     // Cute rounded porcelain head (consistent chibi proportion)
     const headY = -p.h + 11;
     const headGrad = ctx.createRadialGradient(-4, headY - 5, 2, 0, headY, 14);
-    headGrad.addColorStop(0, '#fffdf7');
-    headGrad.addColorStop(0.68, PALETTE.ivory);
-    headGrad.addColorStop(1, '#d1c4aa');
+    headGrad.addColorStop(0, sk.headTop);
+    headGrad.addColorStop(0.68, sk.headMid);
+    headGrad.addColorStop(1, sk.headShade);
     ctx.fillStyle = headGrad;
     ctx.beginPath();
     ctx.arc(0, headY, 12.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Terracotta ceramic hairline rim
-    ctx.strokeStyle = PALETTE.terracotta;
+    // Ceramic hairline rim
+    ctx.strokeStyle = sk.trim;
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
@@ -2883,17 +3059,17 @@ class Renderer {
     const fx = facing * 2.8;
     const fy = headY + 1;
 
-    // Rosy terracotta cheek blushes
-    ctx.fillStyle = 'rgba(218, 122, 92, 0.42)';
+    // Rosy cheek blushes
+    ctx.fillStyle = sk.blush;
     ctx.beginPath();
     ctx.ellipse(fx - 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
     ctx.ellipse(fx + 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Eyes (with blink & state expressions)
-    ctx.fillStyle = PALETTE.deepTeal;
+    ctx.fillStyle = sk.eye;
     if (p.isBlinking) {
-      ctx.strokeStyle = PALETTE.deepTeal;
+      ctx.strokeStyle = sk.eye;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(fx - 5.5, fy);
@@ -3008,6 +3184,7 @@ class Renderer {
 
 
 
+
 /**
  * Main game controller orchestrating state, chambers, physics, player,
  * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
@@ -3021,6 +3198,7 @@ class Game {
 
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
+    this.skins = new SkinManager();
     this.enemies = new EnemySystem();
     this.bosses = new BossSystem();
     this.interactions = new InteractionSystem();
@@ -3175,6 +3353,7 @@ class Game {
       time: this.state.time,
       level: this.state.level,
       player: this.state.player,
+      skin: this.skins.getActiveSkin(),
       particles: this.state.particles,
       portalUnlocked: this.state.portalUnlocked,
       activeInteraction: this.interactions.activeTarget,
@@ -3340,6 +3519,7 @@ class Game {
 
 
 
+
 const SETTINGS_KEY = 'ceramic-aperture-settings';
 
 const stage = document.getElementById('canvas-stage');
@@ -3353,12 +3533,15 @@ const overlayVictory = document.getElementById('overlay-victory');
 
 const panelMain = document.getElementById('panel-main');
 const panelLevels = document.getElementById('panel-levels');
+const panelSkins = document.getElementById('panel-skins');
 const panelSettings = document.getElementById('panel-settings');
 const panelExit = document.getElementById('panel-exit');
 const levelGrid = document.getElementById('level-grid');
+const skinGrid = document.getElementById('skin-grid');
 
 const btnStart = document.getElementById('btn-start');
 const btnLevels = document.getElementById('btn-levels');
+const btnSkins = document.getElementById('btn-skins');
 const btnSettings = document.getElementById('btn-settings');
 const btnExit = document.getElementById('btn-exit');
 const btnPause = document.getElementById('btn-pause');
@@ -3413,7 +3596,7 @@ const input = new InputManager(window);
 const renderer = new Renderer(canvas);
 
 function showMenuPanel(targetPanel) {
-  [panelMain, panelLevels, panelSettings, panelExit].forEach((panel) => {
+  [panelMain, panelLevels, panelSkins, panelSettings, panelExit].forEach((panel) => {
     panel.classList.toggle('hidden', panel !== targetPanel);
   });
 }
@@ -3497,8 +3680,36 @@ resizeCanvas();
 buildLevelSelect();
 applySettings(loadSettings());
 
+function buildSkinGrid() {
+  skinGrid.innerHTML = '';
+  for (const skin of SKINS) {
+    const unlocked = game.skins.isUnlocked(skin.id);
+    const selected = game.skins.selectedId === skin.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `skin-card${selected ? ' selected' : ''}`;
+    card.innerHTML = `
+      <span class="skin-swatch" style="background: radial-gradient(circle at 35% 35%, ${skin.headTop}, ${skin.headMid}, ${skin.headShade}); border-color: ${skin.trim};"></span>
+      <span>${skin.name}</span>
+      <span class="skin-status">${selected ? 'Equipped' : unlocked ? 'Equip' : 'Unlock'}</span>
+    `;
+    card.addEventListener('click', () => {
+      if (!game.skins.isUnlocked(skin.id)) {
+        game.skins.unlock(skin.id);
+      }
+      game.skins.select(skin.id);
+      buildSkinGrid();
+    });
+    skinGrid.appendChild(card);
+  }
+}
+
 btnStart.addEventListener('click', () => game.startGame());
 btnLevels.addEventListener('click', () => showMenuPanel(panelLevels));
+btnSkins.addEventListener('click', () => {
+  buildSkinGrid();
+  showMenuPanel(panelSkins);
+});
 btnSettings.addEventListener('click', () => showMenuPanel(panelSettings));
 btnExit.addEventListener('click', () => showMenuPanel(panelExit));
 

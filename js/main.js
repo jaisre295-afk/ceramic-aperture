@@ -2,6 +2,7 @@ import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { Game } from './game.js';
 import { LEVELS } from './levels.js';
+import { SKINS } from './skins.js';
 
 const SETTINGS_KEY = 'ceramic-aperture-settings';
 
@@ -16,12 +17,15 @@ const overlayVictory = document.getElementById('overlay-victory');
 
 const panelMain = document.getElementById('panel-main');
 const panelLevels = document.getElementById('panel-levels');
+const panelSkins = document.getElementById('panel-skins');
 const panelSettings = document.getElementById('panel-settings');
 const panelExit = document.getElementById('panel-exit');
 const levelGrid = document.getElementById('level-grid');
+const skinGrid = document.getElementById('skin-grid');
 
 const btnStart = document.getElementById('btn-start');
 const btnLevels = document.getElementById('btn-levels');
+const btnSkins = document.getElementById('btn-skins');
 const btnSettings = document.getElementById('btn-settings');
 const btnExit = document.getElementById('btn-exit');
 const btnPause = document.getElementById('btn-pause');
@@ -76,7 +80,7 @@ const input = new InputManager(window);
 const renderer = new Renderer(canvas);
 
 function showMenuPanel(targetPanel) {
-  [panelMain, panelLevels, panelSettings, panelExit].forEach((panel) => {
+  [panelMain, panelLevels, panelSkins, panelSettings, panelExit].forEach((panel) => {
     panel.classList.toggle('hidden', panel !== targetPanel);
   });
 }
@@ -160,8 +164,36 @@ resizeCanvas();
 buildLevelSelect();
 applySettings(loadSettings());
 
+function buildSkinGrid() {
+  skinGrid.innerHTML = '';
+  for (const skin of SKINS) {
+    const unlocked = game.skins.isUnlocked(skin.id);
+    const selected = game.skins.selectedId === skin.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `skin-card${selected ? ' selected' : ''}`;
+    card.innerHTML = `
+      <span class="skin-swatch" style="background: radial-gradient(circle at 35% 35%, ${skin.headTop}, ${skin.headMid}, ${skin.headShade}); border-color: ${skin.trim};"></span>
+      <span>${skin.name}</span>
+      <span class="skin-status">${selected ? 'Equipped' : unlocked ? 'Equip' : 'Unlock'}</span>
+    `;
+    card.addEventListener('click', () => {
+      if (!game.skins.isUnlocked(skin.id)) {
+        game.skins.unlock(skin.id);
+      }
+      game.skins.select(skin.id);
+      buildSkinGrid();
+    });
+    skinGrid.appendChild(card);
+  }
+}
+
 btnStart.addEventListener('click', () => game.startGame());
 btnLevels.addEventListener('click', () => showMenuPanel(panelLevels));
+btnSkins.addEventListener('click', () => {
+  buildSkinGrid();
+  showMenuPanel(panelSkins);
+});
 btnSettings.addEventListener('click', () => showMenuPanel(panelSettings));
 btnExit.addEventListener('click', () => showMenuPanel(panelExit));
 

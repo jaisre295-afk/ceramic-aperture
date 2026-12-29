@@ -670,3 +670,59 @@ body.reduced-motion .iris-pulse {
     width: 68px;
   }
 }
+
+/* === Skins Grid === */
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(247, 181, 82, 0.3);
+  background: rgba(11, 34, 40, 0.85);
+  color: var(--ivory);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.skin-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--amber-glow);
+}
+
+.skin-card.selected {
+  border-color: var(--amber-glow);
+  box-shadow: 0 0 16px rgba(247, 181, 82, 0.45);
+  background: rgba(24, 65, 76, 0.95);
+}
+
+.skin-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+}
+
+.skin-status {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--amber-glow);
+}
+
+@media (max-width: 520px) {
+  .skin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

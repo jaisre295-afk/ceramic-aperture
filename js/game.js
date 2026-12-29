@@ -2,6 +2,7 @@ import { PALETTE, WORLD } from './config.js';
 import { GameState } from './gameState.js';
 import { ChamberManager } from './chambers.js';
 import { ProgressionSystem } from './progression.js';
+import { SkinManager } from './skins.js';
 import { EnemySystem } from './enemies.js';
 import { BossSystem } from './bosses.js';
 import { InteractionSystem } from './interactions.js';
@@ -24,6 +25,7 @@ export class Game {
 
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
+    this.skins = new SkinManager();
     this.enemies = new EnemySystem();
     this.bosses = new BossSystem();
     this.interactions = new InteractionSystem();
@@ -178,6 +180,7 @@ export class Game {
       time: this.state.time,
       level: this.state.level,
       player: this.state.player,
+      skin: this.skins.getActiveSkin(),
       particles: this.state.particles,
       portalUnlocked: this.state.portalUnlocked,
       activeInteraction: this.interactions.activeTarget,

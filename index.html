@@ -95,6 +95,7 @@
           <nav class="menu-nav" aria-label="Main Menu">
             <button type="button" class="btn-amber menu-btn" id="btn-start">Play</button>
             <button type="button" class="btn-teal menu-btn" id="btn-levels">Level Selection</button>
+            <button type="button" class="btn-teal menu-btn" id="btn-skins">Skins</button>
             <button type="button" class="btn-teal menu-btn" id="btn-settings">Settings</button>
             <button type="button" class="btn-ghost menu-btn" id="btn-exit">Exit</button>
           </nav>
@@ -110,6 +111,20 @@
           <h2 class="overlay-heading">Select Chamber</h2>
           <p class="subtitle">Choose an ancient sanctuary to enter.</p>
           <div class="level-grid" id="level-grid"></div>
+          <div class="btn-row">
+            <button type="button" class="btn-teal" data-back-menu>Back</button>
+          </div>
+        </div>
+
+        <!-- Skins Selection & Unlock Panel -->
+        <div class="ceramic-plaque menu-subpanel hidden" id="panel-skins">
+          <div class="corner-ornament corner-tl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-tr" aria-hidden="true"></div>
+          <div class="corner-ornament corner-bl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-br" aria-hidden="true"></div>
+          <h2 class="overlay-heading">Adventurer Skins</h2>
+          <p class="subtitle">Unlock and equip handcrafted elemental glazes.</p>
+          <div class="skin-grid" id="skin-grid"></div>
           <div class="btn-row">
             <button type="button" class="btn-teal" data-back-menu>Back</button>
           </div>

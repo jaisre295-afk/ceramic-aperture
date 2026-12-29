@@ -69,7 +69,7 @@ export class Renderer {
     }
     this._drawBoss(ctx, state.boss, t);
     this._drawBossProjectiles(ctx, state.bossProjectiles, t);
-    this._drawPlayer(ctx, state.player, t);
+    this._drawPlayer(ctx, state.player, t, state.skin);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
 
@@ -295,7 +295,7 @@ export class Renderer {
       ctx.fill();
 
       // Ceramic lantern housing
-      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.fillStyle = sk.feet;
       ctx.beginPath();
       ctx.moveTo(lx - 14, ly - 12);
       ctx.lineTo(lx + 14, ly - 12);
@@ -697,7 +697,7 @@ export class Renderer {
       const y = plate.y + depress;
 
       // Base socket
-      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.fillStyle = sk.feet;
       ctx.fillRect(plate.x - 4, plate.y + plate.h - 4, plate.w + 8, 6);
 
       // Glow when active
@@ -1066,7 +1066,20 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawPlayer(ctx, p, t) {
+  _drawPlayer(ctx, p, t, skin = null) {
+    const sk = skin || {
+      headTop: '#fffdf7',
+      headMid: PALETTE.ivory,
+      headShade: '#d1c4aa',
+      trim: PALETTE.terracotta,
+      collar: PALETTE.jadeGlaze,
+      scarf: PALETTE.seafoamRim,
+      core: PALETTE.amberBright,
+      aura: 'rgba(247, 181, 82, 0.24)',
+      feet: PALETTE.terracottaDark,
+      eye: PALETTE.deepTeal,
+      blush: 'rgba(218, 122, 92, 0.42)',
+    };
     const cx = p.x + p.w / 2;
     const state = p.animState || 'idle';
     const animT = p.animTime || t;
@@ -1107,7 +1120,7 @@ export class Renderer {
 
     // Ambient warm lantern aura around the character
     const glow = ctx.createRadialGradient(0, -p.h / 2, 4, 0, -p.h / 2, 46);
-    glow.addColorStop(0, 'rgba(247, 181, 82, 0.24)');
+    glow.addColorStop(0, sk.aura);
     glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -1121,7 +1134,7 @@ export class Renderer {
     const scarfDir = -facing;
     const scarfWave = Math.sin(t * (state === 'run' ? 14 : 7)) * (state === 'run' ? 6 : 3.5);
     const scarfLen = state === 'run' ? 28 : state === 'walk' ? 22 : 17;
-    ctx.strokeStyle = PALETTE.seafoamRim;
+    ctx.strokeStyle = sk.scarf;
     ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -1140,7 +1153,7 @@ export class Renderer {
     const leftFootY = state === 'jump' ? -7 : Math.min(0, isMoving ? -stride * 4 : 0);
     const rightFootY = state === 'jump' ? -4 : Math.min(0, isMoving ? stride * 4 : 0);
 
-    ctx.fillStyle = PALETTE.terracottaDark;
+    ctx.fillStyle = sk.feet;
     ctx.beginPath();
     ctx.ellipse(leftFootX, leftFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
     ctx.ellipse(rightFootX, rightFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
@@ -1158,9 +1171,9 @@ export class Renderer {
 
     // Handcrafted porcelain tunic body
     const bodyGrad = ctx.createLinearGradient(-12, -p.h + 18, 12, -4);
-    bodyGrad.addColorStop(0, '#fffaf0');
-    bodyGrad.addColorStop(0.55, PALETTE.ivory);
-    bodyGrad.addColorStop(1, '#cfc3ab');
+    bodyGrad.addColorStop(0, sk.headTop);
+    bodyGrad.addColorStop(0.55, sk.headMid);
+    bodyGrad.addColorStop(1, sk.headShade);
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
     ctx.moveTo(-11, -6);
@@ -1170,16 +1183,16 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Terracotta tunic hem & jade glaze collar
-    ctx.fillStyle = PALETTE.terracotta;
+    // Tunic hem & collar
+    ctx.fillStyle = sk.trim;
     ctx.fillRect(-11, -11, 22, 5);
-    ctx.fillStyle = PALETTE.jadeGlaze;
+    ctx.fillStyle = sk.collar;
     ctx.beginPath();
     ctx.roundRect(-10, -p.h + 20, 20, 6, 3);
     ctx.fill();
 
-    // Painted ceramic diamond motif + warm amber core on chest
-    ctx.fillStyle = PALETTE.amberBright;
+    // Painted ceramic diamond motif + warm core on chest
+    ctx.fillStyle = sk.core;
     ctx.beginPath();
     ctx.arc(facing * 3, -p.h + 32, 3.8, 0, Math.PI * 2);
     ctx.fill();
@@ -1209,16 +1222,16 @@ export class Renderer {
     // Cute rounded porcelain head (consistent chibi proportion)
     const headY = -p.h + 11;
     const headGrad = ctx.createRadialGradient(-4, headY - 5, 2, 0, headY, 14);
-    headGrad.addColorStop(0, '#fffdf7');
-    headGrad.addColorStop(0.68, PALETTE.ivory);
-    headGrad.addColorStop(1, '#d1c4aa');
+    headGrad.addColorStop(0, sk.headTop);
+    headGrad.addColorStop(0.68, sk.headMid);
+    headGrad.addColorStop(1, sk.headShade);
     ctx.fillStyle = headGrad;
     ctx.beginPath();
     ctx.arc(0, headY, 12.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Terracotta ceramic hairline rim
-    ctx.strokeStyle = PALETTE.terracotta;
+    // Ceramic hairline rim
+    ctx.strokeStyle = sk.trim;
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
@@ -1238,17 +1251,17 @@ export class Renderer {
     const fx = facing * 2.8;
     const fy = headY + 1;
 
-    // Rosy terracotta cheek blushes
-    ctx.fillStyle = 'rgba(218, 122, 92, 0.42)';
+    // Rosy cheek blushes
+    ctx.fillStyle = sk.blush;
     ctx.beginPath();
     ctx.ellipse(fx - 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
     ctx.ellipse(fx + 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Eyes (with blink & state expressions)
-    ctx.fillStyle = PALETTE.deepTeal;
+    ctx.fillStyle = sk.eye;
     if (p.isBlinking) {
-      ctx.strokeStyle = PALETTE.deepTeal;
+      ctx.strokeStyle = sk.eye;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(fx - 5.5, fy);
