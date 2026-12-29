@@ -2,9 +2,6 @@ import { PHYSICS, WORLD } from './config.js';
 
 const MAX_SUBSTEP_DIST = 10;
 
-/**
- * Axis-aligned bounding box overlap test.
- */
 export function aabbOverlap(a, b) {
   return (
     a.x < b.x + b.w &&
@@ -14,16 +11,10 @@ export function aabbOverlap(a, b) {
   );
 }
 
-/**
- * Apply gravity clamped to terminal velocity.
- */
 export function applyGravity(body, dt, multiplier = 1) {
   body.vy = Math.min(PHYSICS.MAX_FALL_SPEED, body.vy + PHYSICS.GRAVITY * multiplier * dt);
 }
 
-/**
- * Keep a pushable block outside static platform geometry on X.
- */
 export function constrainBlockX(block, platforms) {
   for (const plat of platforms) {
     if (!aabbOverlap(block, plat)) continue;
@@ -35,10 +26,6 @@ export function constrainBlockX(block, platforms) {
   }
 }
 
-/**
- * Move an entity horizontally with sub-stepping to prevent wall tunneling,
- * and resolve against static platforms, pushable blocks, and chamber bounds.
- */
 export function resolveEntityX(entity, platforms, blocks, dt) {
   const totalDx = entity.vx * dt;
   const steps = Math.max(1, Math.ceil(Math.abs(totalDx) / MAX_SUBSTEP_DIST));
@@ -48,7 +35,6 @@ export function resolveEntityX(entity, platforms, blocks, dt) {
   for (let s = 0; s < steps; s++) {
     entity.x += stepDx;
 
-    // Clamp to chamber outer bounds
     if (entity.x < 0) {
       entity.x = 0;
       entity.vx = 0;
@@ -85,10 +71,6 @@ export function resolveEntityX(entity, platforms, blocks, dt) {
   }
 }
 
-/**
- * Move an entity vertically with sub-stepping to prevent falling through thin platforms.
- * Returns { landed: boolean, impactSpeed: number }.
- */
 export function resolveEntityY(entity, solids, dt) {
   const wasOnGround = Boolean(entity.onGround);
   entity.onGround = false;
@@ -103,7 +85,6 @@ export function resolveEntityY(entity, solids, dt) {
   for (let i = 0; i < steps; i++) {
     entity.y += stepDy;
 
-    // Prevent escaping above or below the chamber
     if (entity.y < 0) {
       entity.y = 0;
       if (entity.vy < 0) entity.vy = 0;
@@ -142,9 +123,6 @@ export function resolveEntityY(entity, solids, dt) {
   return { landed, impactSpeed };
 }
 
-/**
- * Step gravity and vertical collision for all movable ceramic blocks.
- */
 export function stepBlocks(blocks, platforms, dt) {
   const activePlatforms = platforms.filter((p) => p.solid !== false);
   for (const b of blocks) {
@@ -163,9 +141,6 @@ export function stepBlocks(blocks, platforms, dt) {
   }
 }
 
-/**
- * Update moving and disappearing ceramic platforms smoothly each fixed tick.
- */
 export function stepPlatforms(platforms, time, resonanceUnlocked = false) {
   for (const p of platforms) {
     if (p.type === 'secret') {
@@ -198,7 +173,6 @@ export function stepPlatforms(platforms, time, resonanceUnlocked = false) {
         p.alpha = 1;
         p.shake = 0;
       } else if (ratio < 0.72) {
-        // Warning tremble before vanishing
         p.solid = true;
         p.alpha = 0.75 + 0.25 * Math.sin(time * 36);
         p.shake = Math.sin(time * 48) * 2.2;
@@ -214,5 +188,15 @@ export function stepPlatforms(platforms, time, resonanceUnlocked = false) {
       p.alpha = 1;
       p.shake = 0;
     }
+  }
+}
+
+export function stepGates(gates, unlocked, dt) {
+  if (!gates || gates.length === 0) return;
+  const target = unlocked ? 1 : 0;
+  for (const g of gates) {
+    g.openAmount = (g.openAmount ?? 0) + (target - (g.openAmount ?? 0)) * Math.min(1, dt * 4.5);
+    g.y = (g.baseY ?? g.y) - g.openAmount * (g.h - 6);
+    g.solid = g.openAmount < 0.7;
   }
 }

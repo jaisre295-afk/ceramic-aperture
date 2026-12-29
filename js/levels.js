@@ -41,6 +41,9 @@ export const LEVELS = [
       { id: 'cp-1a', x: 640, y: 632 },
       { id: 'cp-1b', x: 1015, y: 388 },
     ],
+    gates: [
+      { id: 'gate-1', x: 965, y: 268, w: 22, h: 120 },
+    ],
     shards: [
       { id: 's1', x: 250, y: 472, kind: 'coin' },
       { id: 's2', x: 535, y: 248, kind: 'relic' },
@@ -137,6 +140,12 @@ export function cloneLevel(levelIndex) {
       intensity: 0,
     })),
     checkpoints: (src.checkpoints || []).map((cp) => ({ ...cp, activated: false })),
+    gates: (src.gates || []).map((g) => ({
+      ...g,
+      baseY: g.y,
+      openAmount: 0,
+      solid: true,
+    })),
     shards: src.shards.map((s) => ({ ...s, collected: false })),
     lanterns: src.lanterns.map((l) => ({ ...l })),
     columns: src.columns.map((c) => ({ ...c })),

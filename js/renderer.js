@@ -57,6 +57,7 @@ export class Renderer {
     this._drawLanterns(ctx, level, t);
     this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
     this._drawPlatforms(ctx, level.platforms);
+    this._drawGates(ctx, level.gates, t);
     this._drawCheckpoints(ctx, level.checkpoints, t);
     this._drawHazards(ctx, level.hazards, t);
     this._drawPlates(ctx, level.plates);
@@ -501,6 +502,35 @@ export class Renderer {
       ctx.fillStyle = 'rgba(4, 12, 15, 0.45)';
       ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
 
+      ctx.restore();
+    }
+  }
+
+  _drawGates(ctx, gates, t) {
+    if (!gates || gates.length === 0) return;
+    for (const g of gates) {
+      ctx.save();
+      const locked = g.solid !== false;
+      const grad = ctx.createLinearGradient(g.x, g.y, g.x + g.w, g.y + g.h);
+      grad.addColorStop(0, '#275c68');
+      grad.addColorStop(1, '#0b2228');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(g.x, g.y, g.w, g.h, 4);
+      ctx.fill();
+
+      ctx.strokeStyle = locked ? PALETTE.goldInlay : PALETTE.amberBright;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Center magical iris lock seal
+      const cx = g.x + g.w / 2;
+      const cy = g.y + g.h / 2;
+      const pulse = 0.85 + Math.sin(t * 4) * 0.15;
+      ctx.fillStyle = locked ? `rgba(247, 181, 82, ${pulse})` : PALETTE.paleCeladon;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }

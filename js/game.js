@@ -5,7 +5,7 @@ import { ProgressionSystem } from './progression.js';
 import { EnemySystem } from './enemies.js';
 import { BossSystem } from './bosses.js';
 import { InteractionSystem } from './interactions.js';
-import { stepBlocks, stepPlatforms } from './physics.js';
+import { stepBlocks, stepPlatforms, stepGates } from './physics.js';
 import { stepHazards, checkHazardCollision } from './hazards.js';
 import { updatePlayer } from './player.js';
 import { updatePlates, isPortalUnlocked, updatePortal } from './puzzles.js';
@@ -251,6 +251,7 @@ export class Game {
     // Puzzles & chamber transition
     updatePlates(level, player, dt, { onBurst });
     this.state.portalUnlocked = isPortalUnlocked(level);
+    stepGates(level.gates, this.state.portalUnlocked, dt);
 
     const enteredPortal = updatePortal(level, player, dt);
     if (enteredPortal) {

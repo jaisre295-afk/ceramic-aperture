@@ -80,6 +80,8 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
   }
 
   const activePlatforms = level.platforms.filter((p) => p.solid !== false);
+  const closedGates = (level.gates || []).filter((g) => g.solid !== false);
+  const blockingPlatforms = [...activePlatforms, ...closedGates];
 
   // Carry the player smoothly when standing on a moving ceramic platform
   if (player.onGround) {
@@ -98,9 +100,9 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
   }
 
   applyGravity(player, dt, gravityMult);
-  resolveEntityX(player, activePlatforms, level.blocks, dt);
+  resolveEntityX(player, blockingPlatforms, level.blocks, dt);
 
-  const solids = [...activePlatforms, ...level.blocks];
+  const solids = [...blockingPlatforms, ...level.blocks];
   const { landed } = resolveEntityY(player, solids, dt);
   if (landed) {
     player.scaleX = 1.18;

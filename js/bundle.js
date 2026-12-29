@@ -193,6 +193,9 @@ const LEVELS = [
       { id: 'cp-1a', x: 640, y: 632 },
       { id: 'cp-1b', x: 1015, y: 388 },
     ],
+    gates: [
+      { id: 'gate-1', x: 965, y: 268, w: 22, h: 120 },
+    ],
     shards: [
       { id: 's1', x: 250, y: 472, kind: 'coin' },
       { id: 's2', x: 535, y: 248, kind: 'relic' },
@@ -288,6 +291,12 @@ function cloneLevel(levelIndex) {
       intensity: 0,
     })),
     checkpoints: (src.checkpoints || []).map((cp) => ({ ...cp, activated: false })),
+    gates: (src.gates || []).map((g) => ({
+      ...g,
+      baseY: g.y,
+      openAmount: 0,
+      solid: true,
+    })),
     shards: src.shards.map((s) => ({ ...s, collected: false })),
     lanterns: src.lanterns.map((l) => ({ ...l })),
     columns: src.columns.map((c) => ({ ...c })),
@@ -298,10 +307,6 @@ function cloneLevel(levelIndex) {
   // --- physics.js ---
 
 const MAX_SUBSTEP_DIST = 10;
-
-/**
- * Axis-aligned bounding box overlap test.
- */
 function aabbOverlap(a, b) {
   return (
     a.x < b.x + b.w &&
@@ -310,17 +315,9 @@ function aabbOverlap(a, b) {
     a.y + a.h > b.y
   );
 }
-
-/**
- * Apply gravity clamped to terminal velocity.
- */
 function applyGravity(body, dt, multiplier = 1) {
   body.vy = Math.min(PHYSICS.MAX_FALL_SPEED, body.vy + PHYSICS.GRAVITY * multiplier * dt);
 }
-
-/**
- * Keep a pushable block outside static platform geometry on X.
- */
 function constrainBlockX(block, platforms) {
   for (const plat of platforms) {
     if (!aabbOverlap(block, plat)) continue;
@@ -331,11 +328,6 @@ function constrainBlockX(block, platforms) {
     }
   }
 }
-
-/**
- * Move an entity horizontally with sub-stepping to prevent wall tunneling,
- * and resolve against static platforms, pushable blocks, and chamber bounds.
- */
 function resolveEntityX(entity, platforms, blocks, dt) {
   const totalDx = entity.vx * dt;
   const steps = Math.max(1, Math.ceil(Math.abs(totalDx) / MAX_SUBSTEP_DIST));
@@ -345,7 +337,6 @@ function resolveEntityX(entity, platforms, blocks, dt) {
   for (let s = 0; s < steps; s++) {
     entity.x += stepDx;
 
-    // Clamp to chamber outer bounds
     if (entity.x < 0) {
       entity.x = 0;
       entity.vx = 0;
@@ -381,11 +372,6 @@ function resolveEntityX(entity, platforms, blocks, dt) {
     }
   }
 }
-
-/**
- * Move an entity vertically with sub-stepping to prevent falling through thin platforms.
- * Returns { landed: boolean, impactSpeed: number }.
- */
 function resolveEntityY(entity, solids, dt) {
   const wasOnGround = Boolean(entity.onGround);
   entity.onGround = false;
@@ -400,7 +386,6 @@ function resolveEntityY(entity, solids, dt) {
   for (let i = 0; i < steps; i++) {
     entity.y += stepDy;
 
-    // Prevent escaping above or below the chamber
     if (entity.y < 0) {
       entity.y = 0;
       if (entity.vy < 0) entity.vy = 0;
@@ -438,10 +423,6 @@ function resolveEntityY(entity, solids, dt) {
 
   return { landed, impactSpeed };
 }
-
-/**
- * Step gravity and vertical collision for all movable ceramic blocks.
- */
 function stepBlocks(blocks, platforms, dt) {
   const activePlatforms = platforms.filter((p) => p.solid !== false);
   for (const b of blocks) {
@@ -459,10 +440,6 @@ function stepBlocks(blocks, platforms, dt) {
     }
   }
 }
-
-/**
- * Update moving and disappearing ceramic platforms smoothly each fixed tick.
- */
 function stepPlatforms(platforms, time, resonanceUnlocked = false) {
   for (const p of platforms) {
     if (p.type === 'secret') {
@@ -495,7 +472,6 @@ function stepPlatforms(platforms, time, resonanceUnlocked = false) {
         p.alpha = 1;
         p.shake = 0;
       } else if (ratio < 0.72) {
-        // Warning tremble before vanishing
         p.solid = true;
         p.alpha = 0.75 + 0.25 * Math.sin(time * 36);
         p.shake = Math.sin(time * 48) * 2.2;
@@ -511,6 +487,15 @@ function stepPlatforms(platforms, time, resonanceUnlocked = false) {
       p.alpha = 1;
       p.shake = 0;
     }
+  }
+}
+function stepGates(gates, unlocked, dt) {
+  if (!gates || gates.length === 0) return;
+  const target = unlocked ? 1 : 0;
+  for (const g of gates) {
+    g.openAmount = (g.openAmount ?? 0) + (target - (g.openAmount ?? 0)) * Math.min(1, dt * 4.5);
+    g.y = (g.baseY ?? g.y) - g.openAmount * (g.h - 6);
+    g.solid = g.openAmount < 0.7;
   }
 }
 
@@ -686,6 +671,8 @@ function updatePlayer(player, level, input, dt, { onBurst } = {}) {
   }
 
   const activePlatforms = level.platforms.filter((p) => p.solid !== false);
+  const closedGates = (level.gates || []).filter((g) => g.solid !== false);
+  const blockingPlatforms = [...activePlatforms, ...closedGates];
 
   // Carry the player smoothly when standing on a moving ceramic platform
   if (player.onGround) {
@@ -704,9 +691,9 @@ function updatePlayer(player, level, input, dt, { onBurst } = {}) {
   }
 
   applyGravity(player, dt, gravityMult);
-  resolveEntityX(player, activePlatforms, level.blocks, dt);
+  resolveEntityX(player, blockingPlatforms, level.blocks, dt);
 
-  const solids = [...activePlatforms, ...level.blocks];
+  const solids = [...blockingPlatforms, ...level.blocks];
   const { landed } = resolveEntityY(player, solids, dt);
   if (landed) {
     player.scaleX = 1.18;
@@ -1193,6 +1180,7 @@ class Renderer {
     this._drawLanterns(ctx, level, t);
     this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
     this._drawPlatforms(ctx, level.platforms);
+    this._drawGates(ctx, level.gates, t);
     this._drawCheckpoints(ctx, level.checkpoints, t);
     this._drawHazards(ctx, level.hazards, t);
     this._drawPlates(ctx, level.plates);
@@ -1637,6 +1625,35 @@ class Renderer {
       ctx.fillStyle = 'rgba(4, 12, 15, 0.45)';
       ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
 
+      ctx.restore();
+    }
+  }
+
+  _drawGates(ctx, gates, t) {
+    if (!gates || gates.length === 0) return;
+    for (const g of gates) {
+      ctx.save();
+      const locked = g.solid !== false;
+      const grad = ctx.createLinearGradient(g.x, g.y, g.x + g.w, g.y + g.h);
+      grad.addColorStop(0, '#275c68');
+      grad.addColorStop(1, '#0b2228');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(g.x, g.y, g.w, g.h, 4);
+      ctx.fill();
+
+      ctx.strokeStyle = locked ? PALETTE.goldInlay : PALETTE.amberBright;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Center magical iris lock seal
+      const cx = g.x + g.w / 2;
+      const cy = g.y + g.h / 2;
+      const pulse = 0.85 + Math.sin(t * 4) * 0.15;
+      ctx.fillStyle = locked ? `rgba(247, 181, 82, ${pulse})` : PALETTE.paleCeladon;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
@@ -2469,6 +2486,7 @@ class Game {
     // Puzzles & chamber transition
     updatePlates(level, player, dt, { onBurst });
     this.state.portalUnlocked = isPortalUnlocked(level);
+    stepGates(level.gates, this.state.portalUnlocked, dt);
 
     const enteredPortal = updatePortal(level, player, dt);
     if (enteredPortal) {
