@@ -17,6 +17,18 @@ export class EnemySystem {
         enemy.dir = -1;
       }
     });
+    this.registerBehavior('hover', (enemy, dt) => {
+      enemy.phase = (enemy.phase || 0) + dt * 3.2;
+      enemy.x += enemy.speed * enemy.dir * dt;
+      if (enemy.x <= enemy.minX) {
+        enemy.x = enemy.minX;
+        enemy.dir = 1;
+      } else if (enemy.x + enemy.w >= enemy.maxX) {
+        enemy.x = enemy.maxX - enemy.w;
+        enemy.dir = -1;
+      }
+      enemy.y = (enemy.baseY ?? enemy.y) + Math.sin(enemy.phase) * 18;
+    });
   }
 
   registerBehavior(type, fn) {

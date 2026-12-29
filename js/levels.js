@@ -44,6 +44,9 @@ export const LEVELS = [
     gates: [
       { id: 'gate-1', x: 965, y: 268, w: 22, h: 120 },
     ],
+    enemies: [
+      { id: 'e-1', type: 'patrol', x: 520, y: 594, w: 32, h: 38, speed: 78, dir: 1, minX: 430, maxX: 690 },
+    ],
     shards: [
       { id: 's1', x: 250, y: 472, kind: 'coin' },
       { id: 's2', x: 535, y: 248, kind: 'relic' },
@@ -93,6 +96,10 @@ export const LEVELS = [
     checkpoints: [
       { id: 'cp-2a', x: 615, y: 492 },
       { id: 'cp-2b', x: 1035, y: 308 },
+    ],
+    enemies: [
+      { id: 'e-2a', type: 'patrol', x: 420, y: 594, w: 32, h: 38, speed: 112, dir: 1, minX: 300, maxX: 620 },
+      { id: 'e-2b', type: 'hover', x: 760, y: 330, w: 28, h: 28, speed: 92, dir: -1, minX: 680, maxX: 910, baseY: 330 },
     ],
     shards: [
       { id: 'c1', x: 440, y: 366, kind: 'coin' },

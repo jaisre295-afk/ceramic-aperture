@@ -71,7 +71,6 @@ window.addEventListener('keydown', (e) => {
     updateApertureReadout();
   }
 });
-updateApertureReadout();
 
 const input = new InputManager(window);
 const renderer = new Renderer(canvas);
@@ -180,4 +179,5 @@ btnRestart.addEventListener('click', () => game.restartLevel());
 btnReplay.addEventListener('click', () => game.startGame());
 
 syncOverlay(game.mode);
+updateApertureReadout();
 game.start();

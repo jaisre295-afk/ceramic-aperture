@@ -196,6 +196,9 @@ const LEVELS = [
     gates: [
       { id: 'gate-1', x: 965, y: 268, w: 22, h: 120 },
     ],
+    enemies: [
+      { id: 'e-1', type: 'patrol', x: 520, y: 594, w: 32, h: 38, speed: 78, dir: 1, minX: 430, maxX: 690 },
+    ],
     shards: [
       { id: 's1', x: 250, y: 472, kind: 'coin' },
       { id: 's2', x: 535, y: 248, kind: 'relic' },
@@ -245,6 +248,10 @@ const LEVELS = [
     checkpoints: [
       { id: 'cp-2a', x: 615, y: 492 },
       { id: 'cp-2b', x: 1035, y: 308 },
+    ],
+    enemies: [
+      { id: 'e-2a', type: 'patrol', x: 420, y: 594, w: 32, h: 38, speed: 112, dir: 1, minX: 300, maxX: 620 },
+      { id: 'e-2b', type: 'hover', x: 760, y: 330, w: 28, h: 28, speed: 92, dir: -1, minX: 680, maxX: 910, baseY: 330 },
     ],
     shards: [
       { id: 'c1', x: 440, y: 366, kind: 'coin' },
@@ -859,6 +866,18 @@ class EnemySystem {
         enemy.dir = -1;
       }
     });
+    this.registerBehavior('hover', (enemy, dt) => {
+      enemy.phase = (enemy.phase || 0) + dt * 3.2;
+      enemy.x += enemy.speed * enemy.dir * dt;
+      if (enemy.x <= enemy.minX) {
+        enemy.x = enemy.minX;
+        enemy.dir = 1;
+      } else if (enemy.x + enemy.w >= enemy.maxX) {
+        enemy.x = enemy.maxX - enemy.w;
+        enemy.dir = -1;
+      }
+      enemy.y = (enemy.baseY ?? enemy.y) + Math.sin(enemy.phase) * 18;
+    });
   }
 
   registerBehavior(type, fn) {
@@ -1186,6 +1205,7 @@ class Renderer {
     this._drawPlates(ctx, level.plates);
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
+    this._drawEnemies(ctx, level.enemies, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
@@ -1949,6 +1969,57 @@ class Renderer {
     }
   }
 
+  _drawEnemies(ctx, enemies, t) {
+    if (!enemies || enemies.length === 0) return;
+    for (const e of enemies) {
+      if (e.defeated) continue;
+      const cx = e.x + e.w / 2;
+      const cy = e.y + e.h / 2;
+      ctx.save();
+
+      if (e.type === 'hover') {
+        // Floating amber wisp guardian
+        const pulse = 0.85 + Math.sin(t * 6 + cx) * 0.15;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 28 * pulse);
+        g.addColorStop(0, 'rgba(255, 190, 100, 0.7)');
+        g.addColorStop(1, 'rgba(209, 90, 52, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 28 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#cf5a3a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe3a3';
+        ctx.beginPath();
+        ctx.arc(cx + e.dir * 3, cy - 1, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Patrolling clay/ceramic sentinel
+        const bob = Math.sin(t * 8 + cx * 0.1) * 1.6;
+        ctx.translate(cx, e.y + e.h + bob);
+        ctx.fillStyle = '#69321f';
+        ctx.beginPath();
+        ctx.roundRect(-e.w / 2, -e.h, e.w, e.h, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#d96b43';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Glowing amber eye slit
+        ctx.fillStyle = '#1b0d08';
+        ctx.fillRect(-10, -e.h + 11, 20, 7);
+        ctx.fillStyle = '#ff9f43';
+        ctx.beginPath();
+        ctx.arc(e.dir * 4, -e.h + 14.5, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   _drawPlayer(ctx, p, t) {
     const cx = p.x + p.w / 2;
     const state = p.animState || 'idle';
@@ -2625,7 +2696,6 @@ window.addEventListener('keydown', (e) => {
     updateApertureReadout();
   }
 });
-updateApertureReadout();
 
 const input = new InputManager(window);
 const renderer = new Renderer(canvas);
@@ -2734,6 +2804,7 @@ btnRestart.addEventListener('click', () => game.restartLevel());
 btnReplay.addEventListener('click', () => game.startGame());
 
 syncOverlay(game.mode);
+updateApertureReadout();
 game.start();
 
 })();

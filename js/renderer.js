@@ -63,6 +63,7 @@ export class Renderer {
     this._drawPlates(ctx, level.plates);
     this._drawBlocks(ctx, level.blocks);
     this._drawShards(ctx, level.shards, t);
+    this._drawEnemies(ctx, level.enemies, t);
     this._drawPlayer(ctx, state.player, t);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
@@ -820,6 +821,57 @@ export class Renderer {
         ctx.lineTo(0, 2);
         ctx.lineTo(-4, -1);
         ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawEnemies(ctx, enemies, t) {
+    if (!enemies || enemies.length === 0) return;
+    for (const e of enemies) {
+      if (e.defeated) continue;
+      const cx = e.x + e.w / 2;
+      const cy = e.y + e.h / 2;
+      ctx.save();
+
+      if (e.type === 'hover') {
+        // Floating amber wisp guardian
+        const pulse = 0.85 + Math.sin(t * 6 + cx) * 0.15;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 28 * pulse);
+        g.addColorStop(0, 'rgba(255, 190, 100, 0.7)');
+        g.addColorStop(1, 'rgba(209, 90, 52, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 28 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#cf5a3a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe3a3';
+        ctx.beginPath();
+        ctx.arc(cx + e.dir * 3, cy - 1, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Patrolling clay/ceramic sentinel
+        const bob = Math.sin(t * 8 + cx * 0.1) * 1.6;
+        ctx.translate(cx, e.y + e.h + bob);
+        ctx.fillStyle = '#69321f';
+        ctx.beginPath();
+        ctx.roundRect(-e.w / 2, -e.h, e.w, e.h, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#d96b43';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Glowing amber eye slit
+        ctx.fillStyle = '#1b0d08';
+        ctx.fillRect(-10, -e.h + 11, 20, 7);
+        ctx.fillStyle = '#ff9f43';
+        ctx.beginPath();
+        ctx.arc(e.dir * 4, -e.h + 14.5, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
