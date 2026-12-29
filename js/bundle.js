@@ -1,0 +1,2598 @@
+﻿(function () {
+  "use strict";
+
+  // --- config.js ---
+/**
+ * Shared configuration, palette, and physics constants for Ceramic Aperture.
+ * Logical resolution is 1280x720; the renderer scales crisply to any viewport.
+ */
+const WORLD = {
+  WIDTH: 1280,
+  HEIGHT: 720,
+  FIXED_DT_MAX: 0.05,
+};
+const PHYSICS = {
+  GRAVITY: 1520,
+  FALL_GRAVITY_MULTIPLIER: 1.28,
+  APEX_GRAVITY_MULTIPLIER: 0.72,
+  APEX_VELOCITY_THRESHOLD: 95,
+  MAX_FALL_SPEED: 860,
+  MOVE_ACCEL: 2700,
+  TURN_ACCEL_MULTIPLIER: 1.85,
+  AIR_ACCEL: 1950,
+  MAX_SPEED: 325,
+  GROUND_FRICTION: 2200,
+  AIR_DRAG: 460,
+  JUMP_VELOCITY: 635,
+  JUMP_CUT_MULTIPLIER: 0.56,
+  COYOTE_TIME: 0.12,
+  JUMP_BUFFER: 0.14,
+  BLOCK_PUSH_SPEED: 150,
+};
+const PALETTE = {
+  // Deep teal shadows
+  abyss: '#061317',
+  deepTeal: '#0b2228',
+  midTeal: '#133741',
+  jadeGlaze: '#1f5460',
+  seafoamRim: '#4f919b',
+  paleCeladon: '#a8d3d4',
+
+  // Handcrafted ceramic & terracotta
+  ivory: '#f2ead9',
+  ivoryShade: '#d9ceb7',
+  terracotta: '#9e5338',
+  terracottaDark: '#69321f',
+  crackleLine: 'rgba(15, 42, 48, 0.28)',
+
+  // Warm amber lighting
+  amberBright: '#ffe3a3',
+  amber: '#f7b552',
+  amberWarm: '#e0892c',
+  amberDeep: '#8c4813',
+  goldInlay: '#d9a455',
+};
+
+
+  // --- input.js ---
+/**
+ * Modular keyboard input manager with jump buffering and edge-triggered actions.
+ */
+class InputManager {
+  constructor(target = window) {
+    this.target = target;
+    this.held = new Set();
+    this.justPressed = new Set();
+    this.jumpBufferTimer = 0;
+
+    this._onKeyDown = this._onKeyDown.bind(this);
+    this._onKeyUp = this._onKeyUp.bind(this);
+    this._onBlur = this._onBlur.bind(this);
+
+    this.target.addEventListener('keydown', this._onKeyDown);
+    this.target.addEventListener('keyup', this._onKeyUp);
+    this.target.addEventListener('blur', this._onBlur);
+  }
+
+  _onKeyDown(event) {
+    const code = event.code;
+    if (
+      code === 'Space' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight'
+    ) {
+      event.preventDefault();
+    }
+
+    if (!this.held.has(code)) {
+      this.justPressed.add(code);
+      if (this._isJumpCode(code)) {
+        this.jumpBufferTimer = 0.12;
+      }
+    }
+    this.held.add(code);
+  }
+
+  _onKeyUp(event) {
+    this.held.delete(event.code);
+  }
+
+  _onBlur() {
+    this.held.clear();
+    this.justPressed.clear();
+    this.jumpBufferTimer = 0;
+  }
+
+  _isJumpCode(code) {
+    return code === 'Space' || code === 'KeyW' || code === 'ArrowUp';
+  }
+
+  update(dt) {
+    if (this.jumpBufferTimer > 0) {
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+    }
+  }
+
+  getMoveAxis() {
+    const left = this.held.has('KeyA') || this.held.has('ArrowLeft');
+    const right = this.held.has('KeyD') || this.held.has('ArrowRight');
+    return (right ? 1 : 0) - (left ? 1 : 0);
+  }
+
+  isJumpHeld() {
+    return this.held.has('Space') || this.held.has('KeyW') || this.held.has('ArrowUp');
+  }
+
+  hasJumpBuffer() {
+    return this.jumpBufferTimer > 0;
+  }
+
+  consumeJumpBuffer() {
+    this.jumpBufferTimer = 0;
+  }
+
+  wasPressed(code) {
+    return this.justPressed.has(code);
+  }
+
+  clearFrame() {
+    this.justPressed.clear();
+  }
+
+  destroy() {
+    this.target.removeEventListener('keydown', this._onKeyDown);
+    this.target.removeEventListener('keyup', this._onKeyUp);
+    this.target.removeEventListener('blur', this._onBlur);
+  }
+}
+
+
+  // --- levels.js ---
+/**
+ * Level definitions for Ceramic Aperture.
+ * Each room is designed on the 1280x720 logical canvas and can be extended
+ * with additional puzzle elements (plates, doors, blocks, shards, lanterns).
+ */
+const LEVELS = [
+  {
+    id: 'kiln-atrium',
+    name: 'I Â· Sunlit Kiln Atrium',
+    spawn: { x: 118, y: 540 },
+    portal: { x: 1120, y: 274, r: 54 },
+    platforms: [
+      // Outer boundary floor & walls
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+
+      // Stepped ceramic dais & mid platforms
+      { x: 165, y: 526, w: 170, h: 30, style: 'terrace' },
+      { x: 380, y: 454, w: 210, h: 30, style: 'terrace', type: 'moving', moveX: 52, moveY: 0, speed: 1.15, phase: 0 },
+      { x: 675, y: 516, w: 200, h: 30, style: 'terrace', type: 'disappearing', cycle: 5.2, phase: 0.4 },
+      { x: 965, y: 388, w: 280, h: 36, style: 'altar' },
+
+      // Upper alcove ledge
+      { x: 450, y: 304, w: 170, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 38, speed: 1.0, phase: 1.2 },
+    ],
+    blocks: [
+      { id: 'urn-1', x: 520, y: 580, w: 50, h: 52 },
+    ],
+    plates: [
+      { id: 'plate-1', x: 745, y: 620, w: 74, h: 12, targetPortal: true },
+    ],
+    hazards: [
+      { id: 'h-vent-1', type: 'ember_vent', x: 380, y: 632, w: 46, h: 12, plumeH: 108, cycle: 4.4, phase: 0.2 },
+      { id: 'h-spike-1', type: 'spike', x: 912, y: 614, w: 68, h: 18 },
+    ],
+    checkpoints: [
+      { id: 'cp-1a', x: 640, y: 632 },
+      { id: 'cp-1b', x: 1015, y: 388 },
+    ],
+    shards: [
+      { id: 's1', x: 250, y: 472 },
+      { id: 's2', x: 535, y: 248 },
+      { id: 's3', x: 780, y: 462 },
+    ],
+    lanterns: [
+      { x: 240, y: 126, chain: 126, radius: 220 },
+      { x: 640, y: 98, chain: 98, radius: 280 },
+      { x: 1090, y: 118, chain: 118, radius: 250 },
+    ],
+    columns: [
+      { x: 140, w: 54 },
+      { x: 430, w: 46 },
+      { x: 840, w: 46 },
+      { x: 1110, w: 56 },
+    ],
+  },
+  {
+    id: 'celadon-aqueduct',
+    name: 'II Â· Celadon Aqueduct',
+    spawn: { x: 104, y: 540 },
+    portal: { x: 1115, y: 196, r: 54 },
+    platforms: [
+      { x: 0, y: 632, w: 1280, h: 88, style: 'floor' },
+      { x: 0, y: 0, w: 36, h: 632, style: 'wall' },
+      { x: 1244, y: 0, w: 36, h: 632, style: 'wall' },
+
+      { x: 150, y: 518, w: 150, h: 28, style: 'terrace' },
+      { x: 350, y: 422, w: 180, h: 28, style: 'terrace' },
+      { x: 585, y: 492, w: 190, h: 30, style: 'terrace' },
+      { x: 810, y: 392, w: 170, h: 28, style: 'terrace' },
+      { x: 1005, y: 308, w: 240, h: 34, style: 'altar' },
+    ],
+    blocks: [
+      { id: 'urn-2', x: 640, y: 440, w: 50, h: 52 },
+    ],
+    plates: [
+      { id: 'plate-2', x: 860, y: 620, w: 74, h: 12, targetPortal: true },
+    ],
+    hazards: [
+      { id: 'h-blade-1', type: 'blade', x: 525, y: 342, r: 18, moveX: 0, moveY: 56, speed: 1.9, phase: 0 },
+      { id: 'h-vent-2', type: 'ember_vent', x: 650, y: 632, w: 46, h: 12, plumeH: 118, cycle: 4.0, phase: 1.1 },
+    ],
+    checkpoints: [
+      { id: 'cp-2a', x: 615, y: 492 },
+      { id: 'cp-2b', x: 1035, y: 308 },
+    ],
+    shards: [
+      { id: 'c1', x: 440, y: 366 },
+      { id: 'c2', x: 680, y: 290 },
+      { id: 'c3', x: 895, y: 336 },
+    ],
+    lanterns: [
+      { x: 310, y: 112, chain: 112, radius: 240 },
+      { x: 740, y: 90, chain: 90, radius: 260 },
+      { x: 1105, y: 92, chain: 92, radius: 240 },
+    ],
+    columns: [
+      { x: 220, w: 48 },
+      { x: 560, w: 52 },
+      { x: 920, w: 48 },
+    ],
+  },
+];
+function cloneLevel(levelIndex) {
+  const src = LEVELS[levelIndex % LEVELS.length];
+  return {
+    id: src.id,
+    name: src.name,
+    spawn: { ...src.spawn },
+    portal: { ...src.portal, openAmount: 0 },
+    platforms: src.platforms.map((p) => ({
+      ...p,
+      baseX: p.x,
+      baseY: p.y,
+      dx: 0,
+      dy: 0,
+      solid: true,
+      alpha: 1,
+      shake: 0,
+    })),
+    blocks: src.blocks.map((b) => ({ ...b, vx: 0, vy: 0, onGround: false })),
+    plates: src.plates.map((p) => ({ ...p, pressed: false, pressAmount: 0 })),
+    hazards: (src.hazards || []).map((h) => ({
+      ...h,
+      baseX: h.x,
+      baseY: h.y,
+      active: h.type !== 'ember_vent',
+      warning: false,
+      intensity: 0,
+    })),
+    checkpoints: (src.checkpoints || []).map((cp) => ({ ...cp, activated: false })),
+    shards: src.shards.map((s) => ({ ...s, collected: false })),
+    lanterns: src.lanterns.map((l) => ({ ...l })),
+    columns: src.columns.map((c) => ({ ...c })),
+  };
+}
+
+
+  // --- physics.js ---
+
+const MAX_SUBSTEP_DIST = 10;
+
+/**
+ * Axis-aligned bounding box overlap test.
+ */
+function aabbOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+/**
+ * Apply gravity clamped to terminal velocity.
+ */
+function applyGravity(body, dt, multiplier = 1) {
+  body.vy = Math.min(PHYSICS.MAX_FALL_SPEED, body.vy + PHYSICS.GRAVITY * multiplier * dt);
+}
+
+/**
+ * Keep a pushable block outside static platform geometry on X.
+ */
+function constrainBlockX(block, platforms) {
+  for (const plat of platforms) {
+    if (!aabbOverlap(block, plat)) continue;
+    if (block.x + block.w / 2 < plat.x + plat.w / 2) {
+      block.x = plat.x - block.w;
+    } else {
+      block.x = plat.x + plat.w;
+    }
+  }
+}
+
+/**
+ * Move an entity horizontally with sub-stepping to prevent wall tunneling,
+ * and resolve against static platforms, pushable blocks, and chamber bounds.
+ */
+function resolveEntityX(entity, platforms, blocks, dt) {
+  const totalDx = entity.vx * dt;
+  const steps = Math.max(1, Math.ceil(Math.abs(totalDx) / MAX_SUBSTEP_DIST));
+  const stepDx = totalDx / steps;
+  const stepDt = dt / steps;
+
+  for (let s = 0; s < steps; s++) {
+    entity.x += stepDx;
+
+    // Clamp to chamber outer bounds
+    if (entity.x < 0) {
+      entity.x = 0;
+      entity.vx = 0;
+    } else if (entity.x + entity.w > WORLD.WIDTH) {
+      entity.x = WORLD.WIDTH - entity.w;
+      entity.vx = 0;
+    }
+
+    for (const plat of platforms) {
+      if (!aabbOverlap(entity, plat)) continue;
+      if (entity.vx > 0 || entity.x + entity.w / 2 < plat.x + plat.w / 2) {
+        entity.x = plat.x - entity.w;
+      } else {
+        entity.x = plat.x + plat.w;
+      }
+      entity.vx = 0;
+    }
+
+    if (!blocks) continue;
+    for (const b of blocks) {
+      if (!aabbOverlap(entity, b)) continue;
+      if (entity.vx > 0) {
+        b.x += PHYSICS.BLOCK_PUSH_SPEED * stepDt;
+        constrainBlockX(b, platforms);
+        entity.x = b.x - entity.w;
+        entity.vx = Math.min(entity.vx, PHYSICS.BLOCK_PUSH_SPEED);
+      } else if (entity.vx < 0) {
+        b.x -= PHYSICS.BLOCK_PUSH_SPEED * stepDt;
+        constrainBlockX(b, platforms);
+        entity.x = b.x + b.w;
+        entity.vx = Math.max(entity.vx, -PHYSICS.BLOCK_PUSH_SPEED);
+      }
+    }
+  }
+}
+
+/**
+ * Move an entity vertically with sub-stepping to prevent falling through thin platforms.
+ * Returns { landed: boolean, impactSpeed: number }.
+ */
+function resolveEntityY(entity, solids, dt) {
+  const wasOnGround = Boolean(entity.onGround);
+  entity.onGround = false;
+
+  const totalDy = entity.vy * dt;
+  const steps = Math.max(1, Math.ceil(Math.abs(totalDy) / MAX_SUBSTEP_DIST));
+  const stepDy = totalDy / steps;
+
+  let landed = false;
+  let impactSpeed = 0;
+
+  for (let i = 0; i < steps; i++) {
+    entity.y += stepDy;
+
+    // Prevent escaping above or below the chamber
+    if (entity.y < 0) {
+      entity.y = 0;
+      if (entity.vy < 0) entity.vy = 0;
+    } else if (entity.y + entity.h > WORLD.HEIGHT) {
+      entity.y = WORLD.HEIGHT - entity.h;
+      if (!wasOnGround && entity.vy > 220) {
+        landed = true;
+        impactSpeed = entity.vy;
+      }
+      entity.vy = 0;
+      entity.onGround = true;
+      break;
+    }
+
+    let hit = false;
+    for (const s of solids) {
+      if (!aabbOverlap(entity, s)) continue;
+      if (entity.vy >= 0) {
+        entity.y = s.y - entity.h;
+        if (!wasOnGround && entity.vy > 220) {
+          landed = true;
+          impactSpeed = entity.vy;
+        }
+        entity.vy = 0;
+        entity.onGround = true;
+      } else {
+        entity.y = s.y + s.h;
+        entity.vy = 0;
+      }
+      hit = true;
+      break;
+    }
+    if (hit) break;
+  }
+
+  return { landed, impactSpeed };
+}
+
+/**
+ * Step gravity and vertical collision for all movable ceramic blocks.
+ */
+function stepBlocks(blocks, platforms, dt) {
+  const activePlatforms = platforms.filter((p) => p.solid !== false);
+  for (const b of blocks) {
+    applyGravity(b, dt);
+    b.y += b.vy * dt;
+    b.onGround = false;
+
+    for (const plat of activePlatforms) {
+      if (!aabbOverlap(b, plat)) continue;
+      if (b.vy > 0) {
+        b.y = plat.y - b.h;
+        b.vy = 0;
+        b.onGround = true;
+      }
+    }
+  }
+}
+
+/**
+ * Update moving and disappearing ceramic platforms smoothly each fixed tick.
+ */
+function stepPlatforms(platforms, time) {
+  for (const p of platforms) {
+    if (p.type === 'moving') {
+      const prevX = p.x;
+      const prevY = p.y;
+      const wave = Math.sin(time * (p.speed || 1) + (p.phase || 0));
+      p.x = (p.baseX ?? p.x) + (p.moveX || 0) * wave;
+      p.y = (p.baseY ?? p.y) + (p.moveY || 0) * wave;
+      p.dx = p.x - prevX;
+      p.dy = p.y - prevY;
+      p.solid = true;
+      p.alpha = 1;
+      p.shake = 0;
+    } else if (p.type === 'disappearing') {
+      const cycle = p.cycle || 5;
+      const t = (time + (p.phase || 0)) % cycle;
+      const ratio = t / cycle;
+      p.dx = 0;
+      p.dy = 0;
+
+      if (ratio < 0.56) {
+        p.solid = true;
+        p.alpha = 1;
+        p.shake = 0;
+      } else if (ratio < 0.72) {
+        // Warning tremble before vanishing
+        p.solid = true;
+        p.alpha = 0.75 + 0.25 * Math.sin(time * 36);
+        p.shake = Math.sin(time * 48) * 2.2;
+      } else {
+        p.solid = false;
+        p.alpha = 0.16;
+        p.shake = 0;
+      }
+    } else {
+      p.dx = 0;
+      p.dy = 0;
+      p.solid = true;
+      p.alpha = 1;
+      p.shake = 0;
+    }
+  }
+}
+
+
+  // --- hazards.js ---
+
+/**
+ * Reusable hazard and timed-trap system.
+ * Supports:
+ *  - 'spike': stationary ceramic/gold spikes
+ *  - 'blade': moving hazard disc oscillating along moveX / moveY
+ *  - 'ember_vent': timed kiln vent cycling idle -> warning -> active
+ */
+function stepHazards(hazards, time) {
+  if (!hazards || hazards.length === 0) return;
+
+  for (const h of hazards) {
+    if (h.type === 'blade') {
+      const wave = Math.sin(time * (h.speed || 1.6) + (h.phase || 0));
+      h.x = (h.baseX ?? h.x) + (h.moveX || 0) * wave;
+      h.y = (h.baseY ?? h.y) + (h.moveY || 0) * wave;
+      h.active = true;
+      h.warning = false;
+      h.intensity = 1;
+    } else if (h.type === 'ember_vent') {
+      const cycle = h.cycle || 4.0;
+      const t = (time + (h.phase || 0)) % cycle;
+      const ratio = t / cycle;
+
+      if (ratio < 0.48) {
+        h.active = false;
+        h.warning = false;
+        h.intensity = 0;
+      } else if (ratio < 0.68) {
+        // Clear visual warning glow before eruption
+        h.active = false;
+        h.warning = true;
+        h.intensity = (ratio - 0.48) / 0.2;
+      } else {
+        h.active = true;
+        h.warning = false;
+        h.intensity = 1;
+      }
+    } else {
+      h.active = true;
+      h.warning = false;
+      h.intensity = 1;
+    }
+  }
+}
+
+/**
+ * Check whether the player intersects any currently active hazard.
+ * Returns the hazard hit, or null.
+ */
+function checkHazardCollision(hazards, player) {
+  if (!hazards || hazards.length === 0) return null;
+
+  // Slightly forgiving inner hitbox for fair platformer feel
+  const hitbox = {
+    x: player.x + 4,
+    y: player.y + 4,
+    w: player.w - 8,
+    h: player.h - 6,
+  };
+
+  for (const h of hazards) {
+    if (!h.active) continue;
+    if (h.type === 'blade') {
+      const r = h.r || 18;
+      const cx = hitbox.x + hitbox.w / 2;
+      const cy = hitbox.y + hitbox.h / 2;
+      const dx = cx - h.x;
+      const dy = cy - h.y;
+      if (Math.hypot(dx, dy) < r + 10) return h;
+    } else if (h.type === 'ember_vent') {
+      const plumeH = h.plumeH || 110;
+      const zone = {
+        x: h.x + 4,
+        y: h.y - plumeH,
+        w: h.w - 8,
+        h: plumeH,
+      };
+      if (aabbOverlap(hitbox, zone)) return h;
+    } else {
+      if (aabbOverlap(hitbox, h)) return h;
+    }
+  }
+
+  return null;
+}
+
+
+  // --- player.js ---
+
+
+/**
+ * Create a new player entity at the chamber spawn position.
+ */
+function createPlayer(spawn) {
+  return {
+    x: spawn.x,
+    y: spawn.y,
+    w: 28,
+    h: 48,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    onGround: false,
+    coyoteTimer: 0,
+    scaleX: 1,
+    scaleY: 1,
+    animState: 'idle',
+    animTime: 0,
+    blinkTimer: 2.8,
+    isBlinking: false,
+  };
+}
+
+/**
+ * Update player movement, jump buffering, coyote time, physics, and squash/stretch.
+ */
+function updatePlayer(player, level, input, dt, { onBurst } = {}) {
+  const axis = input.getMoveAxis();
+
+  if (axis !== 0) {
+    player.facing = axis;
+    const isTurning = player.vx !== 0 && Math.sign(player.vx) !== axis;
+    const baseAccel = player.onGround ? PHYSICS.MOVE_ACCEL : PHYSICS.AIR_ACCEL;
+    const accel = isTurning ? baseAccel * PHYSICS.TURN_ACCEL_MULTIPLIER : baseAccel;
+    player.vx += axis * accel * dt;
+    player.vx = Math.max(-PHYSICS.MAX_SPEED, Math.min(PHYSICS.MAX_SPEED, player.vx));
+  } else {
+    const decel = player.onGround ? PHYSICS.GROUND_FRICTION : PHYSICS.AIR_DRAG;
+    if (Math.abs(player.vx) <= decel * dt) {
+      player.vx = 0;
+    } else {
+      player.vx -= Math.sign(player.vx) * decel * dt;
+    }
+  }
+
+  if (player.onGround) {
+    player.coyoteTimer = PHYSICS.COYOTE_TIME;
+  } else {
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  }
+
+  if (input.hasJumpBuffer() && player.coyoteTimer > 0) {
+    player.vy = -PHYSICS.JUMP_VELOCITY;
+    player.onGround = false;
+    player.coyoteTimer = 0;
+    input.consumeJumpBuffer();
+    player.scaleX = 0.82;
+    player.scaleY = 1.2;
+    if (onBurst) {
+      onBurst(player.x + player.w / 2, player.y + player.h, 7, PALETTE.ivoryShade, 90);
+    }
+  }
+
+  // Variable jump height when releasing jump early
+  if (!input.isJumpHeld() && player.vy < -180) {
+    player.vy += PHYSICS.GRAVITY * PHYSICS.JUMP_CUT_MULTIPLIER * dt;
+  }
+
+  // Apex hang time & crisp falling gravity for enjoyable platformer feel
+  let gravityMult = 1;
+  if (!player.onGround) {
+    if (Math.abs(player.vy) < PHYSICS.APEX_VELOCITY_THRESHOLD && input.isJumpHeld()) {
+      gravityMult = PHYSICS.APEX_GRAVITY_MULTIPLIER;
+    } else if (player.vy > 0) {
+      gravityMult = PHYSICS.FALL_GRAVITY_MULTIPLIER;
+    }
+  }
+
+  const activePlatforms = level.platforms.filter((p) => p.solid !== false);
+
+  // Carry the player smoothly when standing on a moving ceramic platform
+  if (player.onGround) {
+    for (const p of activePlatforms) {
+      if (p.type !== 'moving') continue;
+      const onTop =
+        Math.abs(player.y + player.h - p.y) <= 4 &&
+        player.x + player.w > p.x + 2 &&
+        player.x < p.x + p.w - 2;
+      if (onTop) {
+        player.x += p.dx || 0;
+        player.y += p.dy || 0;
+        break;
+      }
+    }
+  }
+
+  applyGravity(player, dt, gravityMult);
+  resolveEntityX(player, activePlatforms, level.blocks, dt);
+
+  const solids = [...activePlatforms, ...level.blocks];
+  const { landed } = resolveEntityY(player, solids, dt);
+  if (landed) {
+    player.scaleX = 1.18;
+    player.scaleY = 0.84;
+    if (onBurst) {
+      onBurst(player.x + player.w / 2, player.y + player.h, 5, PALETTE.ivoryShade, 70);
+    }
+  }
+
+  // Smoothly recover squash-and-stretch to neutral
+  player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 14);
+  player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 14);
+
+  // Determine animation state for consistent character expression
+  player.animTime += dt;
+  const absVx = Math.abs(player.vx);
+  if (!player.onGround) {
+    player.animState = player.vy < 0 ? 'jump' : 'fall';
+  } else if (absVx > 205) {
+    player.animState = 'run';
+  } else if (absVx > 22) {
+    player.animState = 'walk';
+  } else {
+    player.animState = 'idle';
+  }
+
+  // Periodic natural eye blink
+  player.blinkTimer -= dt;
+  if (player.blinkTimer <= 0) {
+    player.isBlinking = true;
+    if (player.blinkTimer <= -0.14) {
+      player.isBlinking = false;
+      player.blinkTimer = 2.6 + Math.random() * 2.2;
+    }
+  }
+}
+
+
+  // --- puzzles.js ---
+
+
+/**
+ * Check whether all required pressure plates in the chamber are depressed.
+ */
+function isPortalUnlocked(level) {
+  if (!level.plates || level.plates.length === 0) return true;
+  return level.plates.every((p) => p.pressed);
+}
+
+/**
+ * Update pressure plates against player and pushable blocks.
+ */
+function updatePlates(level, player, dt, { onBurst } = {}) {
+  for (const plate of level.plates) {
+    const zone = {
+      x: plate.x,
+      y: plate.y - 10,
+      w: plate.w,
+      h: plate.h + 12,
+    };
+    const wasPressed = plate.pressed;
+    plate.pressed =
+      aabbOverlap(player, zone) ||
+      level.blocks.some((b) => aabbOverlap(b, zone));
+
+    const target = plate.pressed ? 1 : 0;
+    plate.pressAmount += (target - plate.pressAmount) * Math.min(1, dt * 10);
+
+    if (plate.pressed && !wasPressed && onBurst) {
+      onBurst(plate.x + plate.w / 2, plate.y, 12, PALETTE.amber, 130);
+    }
+  }
+}
+
+/**
+ * Animate the chamber's Aperture Portal and report whether the player entered it.
+ */
+function updatePortal(level, player, dt) {
+  const unlocked = isPortalUnlocked(level);
+  const portal = level.portal;
+  const openTarget = unlocked ? 1 : 0;
+  portal.openAmount += (openTarget - portal.openAmount) * Math.min(1, dt * 4);
+
+  if (!unlocked) return false;
+
+  const dx = player.x + player.w / 2 - portal.x;
+  const dy = player.y + player.h / 2 - portal.y;
+  return Math.hypot(dx, dy) < portal.r * 0.72;
+}
+
+
+  // --- collectibles.js ---
+
+/**
+ * Collectible system for relic shards and future temple artifacts.
+ * Returns the number of newly collected items during this tick.
+ */
+function updateCollectibles(level, player, { onCollect, onBurst } = {}) {
+  let newlyCollected = 0;
+  const px = player.x + player.w / 2;
+  const py = player.y + player.h / 2;
+
+  for (const shard of level.shards) {
+    if (shard.collected) continue;
+    const dx = px - shard.x;
+    const dy = py - shard.y;
+    if (Math.hypot(dx, dy) < 30) {
+      shard.collected = true;
+      newlyCollected += 1;
+      if (onBurst) {
+        onBurst(shard.x, shard.y, 14, PALETTE.amberBright, 160);
+      }
+      if (onCollect) {
+        onCollect(shard);
+      }
+    }
+  }
+
+  return newlyCollected;
+}
+
+/**
+ * Summarize collectible counts for a chamber.
+ */
+function getCollectibleSummary(level) {
+  const collected = level.shards.filter((s) => s.collected).length;
+  return { collected, total: level.shards.length };
+}
+
+
+  // --- enemies.js ---
+
+/**
+ * Reusable enemy system ready for temple guardians, sentinels, and hazards.
+ * Rooms without enemies simply pass an empty array.
+ */
+class EnemySystem {
+  constructor() {
+    this.behaviors = new Map();
+    this.registerBehavior('patrol', (enemy, dt) => {
+      enemy.x += enemy.speed * enemy.dir * dt;
+      if (enemy.x <= enemy.minX) {
+        enemy.x = enemy.minX;
+        enemy.dir = 1;
+      } else if (enemy.x + enemy.w >= enemy.maxX) {
+        enemy.x = enemy.maxX - enemy.w;
+        enemy.dir = -1;
+      }
+    });
+  }
+
+  registerBehavior(type, fn) {
+    this.behaviors.set(type, fn);
+  }
+
+  update(level, player, dt, { onPlayerHit } = {}) {
+    const enemies = level.enemies;
+    if (!enemies || enemies.length === 0) return;
+
+    for (const enemy of enemies) {
+      if (enemy.defeated) continue;
+      const behavior = this.behaviors.get(enemy.type);
+      if (behavior) {
+        behavior(enemy, dt, level, player);
+      }
+      if (onPlayerHit && aabbOverlap(player, enemy)) {
+        onPlayerHit(enemy);
+      }
+    }
+  }
+}
+
+
+  // --- bosses.js ---
+/**
+ * Reusable boss encounter system supporting phase-based state machines.
+ * Rooms without a boss return cleanly with no overhead.
+ */
+class BossSystem {
+  constructor() {
+    this.activeBoss = null;
+    this.phase = 'idle';
+    this.phaseTimer = 0;
+  }
+
+  load(bossConfig) {
+    if (!bossConfig) {
+      this.activeBoss = null;
+      this.phase = 'idle';
+      this.phaseTimer = 0;
+      return;
+    }
+
+    this.activeBoss = {
+      ...bossConfig,
+      hp: bossConfig.maxHp ?? 100,
+      defeated: false,
+    };
+    this.phase = bossConfig.initialPhase ?? 'intro';
+    this.phaseTimer = 0;
+  }
+
+  setPhase(nextPhase) {
+    this.phase = nextPhase;
+    this.phaseTimer = 0;
+  }
+
+  damage(amount) {
+    if (!this.activeBoss || this.activeBoss.defeated) return false;
+    this.activeBoss.hp = Math.max(0, this.activeBoss.hp - amount);
+    if (this.activeBoss.hp === 0) {
+      this.activeBoss.defeated = true;
+      this.phase = 'defeated';
+      return true;
+    }
+    return false;
+  }
+
+  update(dt, { onDefeated } = {}) {
+    if (!this.activeBoss || this.activeBoss.defeated) return;
+    this.phaseTimer += dt;
+    if (this.activeBoss.hp <= 0 && onDefeated) {
+      this.activeBoss.defeated = true;
+      this.phase = 'defeated';
+      onDefeated(this.activeBoss);
+    }
+  }
+}
+
+
+  // --- interactions.js ---
+/**
+ * Reusable proximity-based interaction system for levers, dials, inscriptions,
+ * and future ceramic temple mechanisms.
+ */
+class InteractionSystem {
+  constructor() {
+    this.activeTarget = null;
+  }
+
+  /**
+   * Find the nearest interactable within range and trigger it if interact key is pressed.
+   */
+  update(level, player, input, { interactKey = 'KeyE', onInteract } = {}) {
+    const interactables = level.interactables;
+    if (!interactables || interactables.length === 0) {
+      this.activeTarget = null;
+      return null;
+    }
+
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    let nearest = null;
+    let bestDist = Infinity;
+
+    for (const item of interactables) {
+      if (item.disabled) continue;
+      const radius = item.radius ?? 56;
+      const dist = Math.hypot(px - item.x, py - item.y);
+      if (dist <= radius && dist < bestDist) {
+        bestDist = dist;
+        nearest = item;
+      }
+    }
+
+    this.activeTarget = nearest;
+
+    if (nearest && input.wasPressed(interactKey)) {
+      if (onInteract) {
+        onInteract(nearest);
+      }
+      return nearest;
+    }
+
+    return null;
+  }
+}
+
+
+  // --- progression.js ---
+/**
+ * Tracks chamber completion, collected relic shards, and unlock flags.
+ * Structured so localStorage persistence can be added later cleanly.
+ */
+class ProgressionSystem {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.clearedChambers = new Set();
+    this.collectedShardIds = new Set();
+    this.flags = new Set();
+    this.activeCheckpoints = new Map();
+  }
+
+  setCheckpoint(chamberId, checkpoint) {
+    this.activeCheckpoints.set(chamberId, { id: checkpoint.id, x: checkpoint.x, y: checkpoint.y });
+  }
+
+  getCheckpoint(chamberId) {
+    return this.activeCheckpoints.get(chamberId) || null;
+  }
+
+  hasShard(shardId) {
+    return this.collectedShardIds.has(shardId);
+  }
+
+  markChamberCleared(chamberId) {
+    this.clearedChambers.add(chamberId);
+  }
+
+  recordShard(shardId) {
+    this.collectedShardIds.add(shardId);
+  }
+
+  setFlag(flag) {
+    this.flags.add(flag);
+  }
+
+  hasFlag(flag) {
+    return this.flags.has(flag);
+  }
+
+  getSummary() {
+    return {
+      clearedCount: this.clearedChambers.size,
+      totalShards: this.collectedShardIds.size,
+    };
+  }
+}
+
+
+  // --- chambers.js ---
+
+/**
+ * Manages chamber indexing, cloning, and transitions.
+ * Normalizes optional arrays so upcoming systems (enemies, bosses, interactables)
+ * always have a safe structure to operate on.
+ */
+class ChamberManager {
+  constructor(chambers = LEVELS) {
+    this.chambers = chambers;
+    this.currentIndex = 0;
+  }
+
+  get count() {
+    return this.chambers.length;
+  }
+
+  hasNext() {
+    return this.currentIndex + 1 < this.chambers.length;
+  }
+
+  load(index = 0) {
+    this.currentIndex = ((index % this.chambers.length) + this.chambers.length) % this.chambers.length;
+    const chamber = cloneLevel(this.currentIndex);
+    chamber.enemies = chamber.enemies ? chamber.enemies.map((e) => ({ ...e })) : [];
+    chamber.interactables = chamber.interactables ? chamber.interactables.map((i) => ({ ...i })) : [];
+    chamber.boss = chamber.boss ? { ...chamber.boss } : null;
+    return chamber;
+  }
+
+  loadNext() {
+    return this.load(this.currentIndex + 1);
+  }
+
+  reload() {
+    return this.load(this.currentIndex);
+  }
+}
+
+
+  // --- gameState.js ---
+
+
+/**
+ * Centralized game state container shared across simulation and rendering.
+ */
+class GameState {
+  constructor(initialChamber) {
+    this.mode = 'title'; // 'title' | 'playing' | 'paused' | 'victory'
+    this.time = 0;
+    this.level = initialChamber;
+    this.player = createPlayer(initialChamber.spawn);
+    this.particles = [];
+    this.portalUnlocked = false;
+    this.camera = { x: 0, y: 0, targetX: 0, targetY: 0 };
+  }
+
+  setChamber(chamber) {
+    this.level = chamber;
+    this.player = createPlayer(chamber.spawn);
+    this.portalUnlocked = false;
+    this.camera.x = 0;
+    this.camera.y = 0;
+    this.camera.targetX = 0;
+    this.camera.targetY = 0;
+  }
+
+  getHudSnapshot() {
+    const { collected, total } = getCollectibleSummary(this.level);
+    return {
+      roomName: this.level.name,
+      shardsCollected: collected,
+      shardsTotal: total,
+    };
+  }
+}
+
+
+  // --- renderer.js ---
+
+/**
+ * Dedicated Canvas 2D renderer for the ancient ceramic temple atmosphere.
+ * Uses offscreen speckle grain and layered teal/amber lighting for depth.
+ */
+class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.grainPattern = this._createCeramicGrain();
+    this.dpr = 1;
+    this.scale = 1;
+  }
+
+  resize(displayWidth, displayHeight) {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.max(1, Math.round(displayWidth * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(displayHeight * this.dpr));
+    this.scale = this.canvas.width / WORLD.WIDTH;
+  }
+
+  _createCeramicGrain() {
+    const off = document.createElement('canvas');
+    off.width = 96;
+    off.height = 96;
+    const g = off.getContext('2d');
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * off.width;
+      const y = Math.random() * off.height;
+      const alpha = Math.random() * 0.055;
+      g.fillStyle = Math.random() > 0.5 ? `rgba(242, 234, 217, ${alpha})` : `rgba(4, 14, 18, ${alpha * 1.4})`;
+      g.fillRect(x, y, 1.5, 1.5);
+    }
+    return this.ctx.createPattern(off, 'repeat');
+  }
+
+  render(state) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.scale(this.scale, this.scale);
+
+    const t = state.time;
+    const level = state.level;
+    const camX = state.camera ? state.camera.x : 0;
+    const camY = state.camera ? state.camera.y : 0;
+    const parallaxOffset = ((state.player.x - WORLD.WIDTH / 2) * 0.04) + camX;
+
+    // Parallax temple backdrop
+    this._drawTempleBackdrop(ctx, level, t, parallaxOffset * 0.22);
+    this._drawLightShafts(ctx, level, t, parallaxOffset * 0.38);
+
+    // World-space gameplay layer
+    ctx.save();
+    ctx.translate(-camX, -camY);
+    this._drawColumns(ctx, level);
+    this._drawLanterns(ctx, level, t);
+    this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
+    this._drawPlatforms(ctx, level.platforms);
+    this._drawCheckpoints(ctx, level.checkpoints, t);
+    this._drawHazards(ctx, level.hazards, t);
+    this._drawPlates(ctx, level.plates);
+    this._drawBlocks(ctx, level.blocks);
+    this._drawShards(ctx, level.shards, t);
+    this._drawPlayer(ctx, state.player, t);
+    this._drawParticles(ctx, state.particles);
+    ctx.restore();
+
+    // Five layered atmospheric fog planes + embers + vignette
+    this._drawAtmosphereOverlay(ctx, level, t, parallaxOffset);
+
+    // Smooth retry fade overlay
+    if (state.fadeAlpha && state.fadeAlpha > 0.01) {
+      ctx.fillStyle = `rgba(6, 19, 23, ${Math.min(1, state.fadeAlpha)})`;
+      ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+    }
+
+    ctx.restore();
+  }
+
+  _drawTempleBackdrop(ctx, level, t, px = 0) {
+    // Deep teal vertical glaze gradient
+    const bg = ctx.createLinearGradient(0, 0, 0, WORLD.HEIGHT);
+    bg.addColorStop(0, '#07181e');
+    bg.addColorStop(0.52, '#0e2c35');
+    bg.addColorStop(1, '#051115');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+
+    // Subtle arched temple recesses in the background (with parallax shift)
+    ctx.save();
+    ctx.translate(-px, 0);
+    ctx.strokeStyle = 'rgba(79, 145, 155, 0.14)';
+    ctx.lineWidth = 2;
+    const archCount = 5;
+    const archSpacing = WORLD.WIDTH / archCount;
+    for (let i = 0; i < archCount; i++) {
+      const cx = archSpacing * i + archSpacing / 2;
+      const archW = 165;
+      const archTop = 148;
+      ctx.beginPath();
+      ctx.moveTo(cx - archW / 2, WORLD.HEIGHT - 88);
+      ctx.lineTo(cx - archW / 2, archTop + archW / 2);
+      ctx.arc(cx, archTop + archW / 2, archW / 2, Math.PI, 0, false);
+      ctx.lineTo(cx + archW / 2, WORLD.HEIGHT - 88);
+      ctx.fillStyle = 'rgba(4, 14, 18, 0.34)';
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner decorative gold hairline
+      ctx.beginPath();
+      ctx.arc(cx, archTop + archW / 2, archW / 2 - 14, Math.PI, 0, false);
+      ctx.strokeStyle = 'rgba(217, 164, 85, 0.12)';
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(79, 145, 155, 0.14)';
+    }
+    ctx.restore();
+
+    // Soft radial warmth centered near the middle lantern
+    const pulse = 0.92 + Math.sin(t * 1.4) * 0.08;
+    const ambient = ctx.createRadialGradient(640, 210, 20, 640, 320, 560 * pulse);
+    ambient.addColorStop(0, 'rgba(247, 181, 82, 0.14)');
+    ambient.addColorStop(0.55, 'rgba(31, 84, 96, 0.08)');
+    ambient.addColorStop(1, 'rgba(6, 19, 23, 0)');
+    ctx.fillStyle = ambient;
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+
+    // Subtle ceramic glaze grain
+    if (this.grainPattern) {
+      ctx.fillStyle = this.grainPattern;
+      ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+    }
+
+    // Distant frieze band
+    ctx.fillStyle = 'rgba(11, 34, 40, 0.72)';
+    ctx.fillRect(0, 46, WORLD.WIDTH, 24);
+    ctx.fillStyle = 'rgba(247, 181, 82, 0.28)';
+    ctx.fillRect(0, 69, WORLD.WIDTH, 2);
+
+    // Carved ancient geometric symbols along the frieze
+    ctx.strokeStyle = 'rgba(247, 181, 82, 0.26)';
+    ctx.lineWidth = 1.2;
+    for (let sx = 48; sx < WORLD.WIDTH - 40; sx += 96) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 52);
+      ctx.lineTo(sx + 6, 58);
+      ctx.lineTo(sx, 64);
+      ctx.lineTo(sx - 6, 58);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, 58, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 227, 163, 0.32)';
+      ctx.fill();
+    }
+
+    // Tile medallions set between temple arches
+    for (let i = 0; i < archCount; i++) {
+      const cx = archSpacing * i + archSpacing / 2;
+      const my = 228;
+      ctx.save();
+      ctx.translate(cx, my);
+      ctx.strokeStyle = 'rgba(168, 211, 212, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(247, 181, 82, 0.2)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let k = 0; k < 8; k++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = k % 2 === 0 ? 'rgba(247, 181, 82, 0.18)' : 'rgba(168, 211, 212, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(3, -9);
+        ctx.lineTo(0, -5);
+        ctx.lineTo(-3, -9);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Magical glowing kiln hearth in the center background
+    const kilnX = WORLD.WIDTH / 2;
+    const kilnBaseY = WORLD.HEIGHT - 88;
+    const kilnGlow = 0.88 + Math.sin(t * 2.2) * 0.12;
+    const hearth = ctx.createRadialGradient(kilnX, kilnBaseY - 68, 12, kilnX, kilnBaseY - 68, 165 * kilnGlow);
+    hearth.addColorStop(0, 'rgba(255, 227, 163, 0.26)');
+    hearth.addColorStop(0.45, 'rgba(224, 137, 44, 0.11)');
+    hearth.addColorStop(1, 'rgba(140, 72, 19, 0)');
+    ctx.fillStyle = hearth;
+    ctx.beginPath();
+    ctx.arc(kilnX, kilnBaseY - 68, 165 * kilnGlow, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Kiln arch silhouette
+    ctx.save();
+    ctx.strokeStyle = 'rgba(217, 164, 85, 0.24)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(kilnX - 58, kilnBaseY);
+    ctx.lineTo(kilnX - 58, kilnBaseY - 64);
+    ctx.arc(kilnX, kilnBaseY - 64, 58, Math.PI, 0, false);
+    ctx.lineTo(kilnX + 58, kilnBaseY);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  _drawLightShafts(ctx, level, t, px = 0) {
+    ctx.save();
+    ctx.translate(-px, 0);
+    for (const l of level.lanterns) {
+      const sway = Math.sin(t * 0.9 + l.x * 0.01) * 8;
+      const grad = ctx.createLinearGradient(l.x, l.y, l.x + sway, WORLD.HEIGHT);
+      grad.addColorStop(0, 'rgba(247, 181, 82, 0.11)');
+      grad.addColorStop(0.65, 'rgba(247, 181, 82, 0.03)');
+      grad.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(l.x - 16, l.y);
+      ctx.lineTo(l.x + 16, l.y);
+      ctx.lineTo(l.x + 125 + sway, WORLD.HEIGHT);
+      ctx.lineTo(l.x - 125 + sway, WORLD.HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawColumns(ctx, level) {
+    for (const col of level.columns) {
+      const x = col.x;
+      const w = col.w;
+      const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+      grad.addColorStop(0, '#07161b');
+      grad.addColorStop(0.32, '#143842');
+      grad.addColorStop(0.55, '#1d4d59');
+      grad.addColorStop(1, '#061317');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, 68, w, WORLD.HEIGHT - 156);
+
+      // Gold ring collars
+      ctx.fillStyle = 'rgba(217, 164, 85, 0.25)';
+      ctx.fillRect(x - 4, 118, w + 8, 6);
+      ctx.fillRect(x - 4, 598, w + 8, 6);
+
+      // Vertical flute line
+      ctx.fillStyle = 'rgba(168, 211, 212, 0.07)';
+      ctx.fillRect(x + w * 0.42, 126, 2, 470);
+    }
+  }
+
+  _drawLanterns(ctx, level, t) {
+    for (const l of level.lanterns) {
+      const sway = Math.sin(t * 1.15 + l.x * 0.015) * 3;
+      const lx = l.x + sway;
+      const ly = l.y;
+      const flicker = 0.92 + Math.sin(t * 6.5 + l.x) * 0.05 + Math.cos(t * 3.8 + l.y) * 0.03;
+
+      // Chain
+      ctx.strokeStyle = 'rgba(217, 164, 85, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(l.x, 0);
+      ctx.lineTo(lx, ly - 16);
+      ctx.stroke();
+
+      // Warm radial glow
+      const glow = ctx.createRadialGradient(lx, ly, 4, lx, ly, l.radius * flicker);
+      glow.addColorStop(0, 'rgba(255, 227, 163, 0.42)');
+      glow.addColorStop(0.28, 'rgba(247, 181, 82, 0.16)');
+      glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, l.radius * flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ceramic lantern housing
+      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.beginPath();
+      ctx.moveTo(lx - 14, ly - 12);
+      ctx.lineTo(lx + 14, ly - 12);
+      ctx.lineTo(lx + 9, ly - 20);
+      ctx.lineTo(lx - 9, ly - 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing amber core
+      ctx.fillStyle = PALETTE.amberBright;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 9, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = PALETTE.terracotta;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 10, 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Bottom finial
+      ctx.fillStyle = PALETTE.goldInlay;
+      ctx.beginPath();
+      ctx.moveTo(lx - 6, ly + 13);
+      ctx.lineTo(lx + 6, ly + 13);
+      ctx.lineTo(lx, ly + 22);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  _drawPortal(ctx, portal, unlocked, t) {
+    const { x, y, r } = portal;
+    const open = portal.openAmount || 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Outer halo when unlocked
+    if (open > 0.01) {
+      const halo = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 2.1);
+      halo.addColorStop(0, `rgba(255, 227, 163, ${0.48 * open})`);
+      halo.addColorStop(0.5, `rgba(247, 181, 82, ${0.2 * open})`);
+      halo.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dark recessed aperture well
+    ctx.fillStyle = '#061519';
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner glowing core
+    const coreGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
+    if (unlocked || open > 0.1) {
+      coreGrad.addColorStop(0, `rgba(255, 240, 198, ${0.3 + open * 0.7})`);
+      coreGrad.addColorStop(0.55, `rgba(247, 181, 82, ${0.2 + open * 0.6})`);
+      coreGrad.addColorStop(1, 'rgba(19, 55, 65, 0.9)');
+    } else {
+      coreGrad.addColorStop(0, 'rgba(79, 145, 155, 0.35)');
+      coreGrad.addColorStop(1, 'rgba(6, 19, 23, 0.95)');
+    }
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating concentric ceramic rings
+    ctx.save();
+    ctx.rotate(t * (unlocked ? 0.85 : 0.18));
+    ctx.strokeStyle = unlocked ? PALETTE.amber : 'rgba(168, 211, 212, 0.5)';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([22, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-t * (unlocked ? 1.25 : 0.22));
+    ctx.strokeStyle = unlocked ? PALETTE.ivory : 'rgba(79, 145, 155, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 16]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Outer terracotta frame
+    ctx.setLineDash([]);
+    ctx.strokeStyle = PALETTE.terracotta;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 15, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  _drawPlatforms(ctx, platforms) {
+    for (const p of platforms) {
+      if (p.style === 'wall') {
+        const wg = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        wg.addColorStop(0, '#0a2026');
+        wg.addColorStop(0.5, '#143842');
+        wg.addColorStop(1, '#08181d');
+        ctx.fillStyle = wg;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = 'rgba(217, 164, 85, 0.28)';
+        ctx.fillRect(p.x === 0 ? p.w - 3 : p.x, p.y, 3, p.h);
+        continue;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = p.alpha ?? 1;
+      if (p.shake) {
+        ctx.translate(p.shake, 0);
+      }
+
+      // Main glazed ceramic body
+      const bodyGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      bodyGrad.addColorStop(
+        0,
+        p.type === 'moving'
+          ? '#2a6f7c'
+          : p.type === 'disappearing'
+            ? '#335d66'
+            : p.style === 'altar'
+              ? '#255e6a'
+              : '#1b4954'
+      );
+      bodyGrad.addColorStop(1, '#0a1f25');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      // Porcelain top lip
+      ctx.fillStyle = PALETTE.ivory;
+      ctx.fillRect(p.x, p.y, p.w, 7);
+      ctx.fillStyle = PALETTE.ivoryShade;
+      ctx.fillRect(p.x, p.y + 7, p.w, 3);
+
+      // Terracotta trim strip underneath the lip
+      ctx.fillStyle = PALETTE.terracotta;
+      ctx.fillRect(p.x, p.y + 10, p.w, 5);
+
+      // Subtle rounded ceramic brick courses
+      const brickW = 58;
+      const brickH = 18;
+      ctx.strokeStyle = 'rgba(6, 19, 23, 0.36)';
+      ctx.lineWidth = 1.2;
+      for (let by = p.y + 18, row = 0; by < p.y + p.h - 4; by += brickH, row++) {
+        const offset = row % 2 === 0 ? 0 : brickW / 2;
+        for (let bx = p.x - offset + 4; bx < p.x + p.w - 4; bx += brickW) {
+          const clampedX = Math.max(p.x + 2, bx);
+          const right = Math.min(p.x + p.w - 2, bx + brickW - 4);
+          const w = right - clampedX;
+          if (w < 8) continue;
+          const h = Math.min(brickH - 3, p.y + p.h - by - 2);
+          if (h < 6) continue;
+          ctx.beginPath();
+          ctx.roundRect(clampedX, by, w, h, 4);
+          ctx.stroke();
+        }
+      }
+
+      // Gold diamond inlay motifs on thicker platforms
+      if (p.h >= 30) {
+        ctx.fillStyle = 'rgba(217, 164, 85, 0.42)';
+        const midY = p.y + 22;
+        for (let dx = p.x + 32; dx < p.x + p.w - 20; dx += 64) {
+          ctx.beginPath();
+          ctx.moveTo(dx, midY - 4);
+          ctx.lineTo(dx + 5, midY);
+          ctx.lineTo(dx, midY + 4);
+          ctx.lineTo(dx - 5, midY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Soft bottom shadow
+      ctx.fillStyle = 'rgba(4, 12, 15, 0.45)';
+      ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
+
+      ctx.restore();
+    }
+  }
+
+  _drawCheckpoints(ctx, checkpoints, t) {
+    if (!checkpoints || checkpoints.length === 0) return;
+    for (const cp of checkpoints) {
+      const lit = Boolean(cp.activated);
+      const x = cp.x;
+      const y = cp.y;
+      ctx.save();
+
+      // Pedestal
+      ctx.fillStyle = '#1b4954';
+      ctx.fillRect(x - 10, y - 16, 20, 16);
+      ctx.fillStyle = PALETTE.terracotta;
+      ctx.fillRect(x - 12, y - 18, 24, 4);
+
+      // Spire rod
+      ctx.fillStyle = PALETTE.goldInlay;
+      ctx.fillRect(x - 2, y - 48, 4, 30);
+
+      // Glow when activated
+      if (lit) {
+        const pulse = 0.9 + Math.sin(t * 4 + x) * 0.12;
+        const g = ctx.createRadialGradient(x, y - 50, 2, x, y - 50, 38 * pulse);
+        g.addColorStop(0, 'rgba(255, 227, 163, 0.72)');
+        g.addColorStop(0.5, 'rgba(247, 181, 82, 0.25)');
+        g.addColorStop(1, 'rgba(247, 181, 82, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y - 50, 38 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ceramic diamond lantern
+      ctx.fillStyle = lit ? PALETTE.amberBright : PALETTE.paleCeladon;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 62);
+      ctx.lineTo(x + 9, y - 50);
+      ctx.lineTo(x, y - 38);
+      ctx.lineTo(x - 9, y - 50);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = lit ? PALETTE.amberWarm : PALETTE.jadeGlaze;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  _drawHazards(ctx, hazards, t) {
+    if (!hazards || hazards.length === 0) return;
+
+    for (const h of hazards) {
+      if (h.type === 'spike') {
+        const count = Math.max(2, Math.round(h.w / 17));
+        const step = h.w / count;
+        ctx.save();
+        for (let i = 0; i < count; i++) {
+          const sx = h.x + i * step;
+          ctx.fillStyle = '#d96b43';
+          ctx.beginPath();
+          ctx.moveTo(sx + 1, h.y + h.h);
+          ctx.lineTo(sx + step / 2, h.y);
+          ctx.lineTo(sx + step - 1, h.y + h.h);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#ffe3a3';
+          ctx.beginPath();
+          ctx.moveTo(sx + step / 2 - 2, h.y + 4);
+          ctx.lineTo(sx + step / 2, h.y);
+          ctx.lineTo(sx + step / 2 + 2, h.y + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (h.type === 'ember_vent') {
+        // Grate housing
+        ctx.fillStyle = '#3b241c';
+        ctx.fillRect(h.x - 4, h.y - 6, h.w + 8, 8);
+        ctx.fillStyle = h.warning || h.active ? '#ff9d42' : '#7a442a';
+        ctx.fillRect(h.x, h.y - 4, h.w, 4);
+
+        if (h.warning) {
+          // Clear pulsing danger glow before eruption
+          const pulse = 0.25 + 0.35 * Math.sin(t * 28);
+          const g = ctx.createLinearGradient(0, h.y, 0, h.y - 54);
+          g.addColorStop(0, `rgba(255, 130, 52, ${pulse})`);
+          g.addColorStop(1, 'rgba(255, 130, 52, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(h.x + 2, h.y - 54, h.w - 4, 54);
+        } else if (h.active) {
+          // Active ember flame column
+          const plumeH = h.plumeH || 110;
+          const wobble = Math.sin(t * 24 + h.x) * 4;
+          const fg = ctx.createLinearGradient(0, h.y, 0, h.y - plumeH);
+          fg.addColorStop(0, 'rgba(255, 240, 190, 0.92)');
+          fg.addColorStop(0.45, 'rgba(247, 138, 48, 0.8)');
+          fg.addColorStop(1, 'rgba(200, 62, 32, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.moveTo(h.x + 2, h.y);
+          ctx.lineTo(h.x + h.w / 2 + wobble, h.y - plumeH);
+          ctx.lineTo(h.x + h.w - 2, h.y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (h.type === 'blade') {
+        const r = h.r || 18;
+        ctx.save();
+        // Subtle danger track
+        ctx.strokeStyle = 'rgba(217, 107, 67, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(h.baseX - (h.moveX || 0), h.baseY - (h.moveY || 0));
+        ctx.lineTo(h.baseX + (h.moveX || 0), h.baseY + (h.moveY || 0));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.translate(h.x, h.y);
+        ctx.rotate(t * 5.2);
+        ctx.fillStyle = '#cf5a3a';
+        for (let i = 0; i < 8; i++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.beginPath();
+          ctx.moveTo(-4, -r + 4);
+          ctx.lineTo(0, -r - 4);
+          ctx.lineTo(4, -r + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#2d1c16';
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe3a3';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  _drawPlates(ctx, plates) {
+    for (const plate of plates) {
+      const depress = (plate.pressAmount || 0) * 5;
+      const y = plate.y + depress;
+
+      // Base socket
+      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.fillRect(plate.x - 4, plate.y + plate.h - 4, plate.w + 8, 6);
+
+      // Glow when active
+      if (plate.pressed) {
+        const g = ctx.createRadialGradient(
+          plate.x + plate.w / 2,
+          y,
+          6,
+          plate.x + plate.w / 2,
+          y,
+          plate.w * 0.95
+        );
+        g.addColorStop(0, 'rgba(255, 227, 163, 0.55)');
+        g.addColorStop(1, 'rgba(247, 181, 82, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(plate.x + plate.w / 2, y, plate.w * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Plate cap
+      ctx.fillStyle = plate.pressed ? PALETTE.amber : PALETTE.paleCeladon;
+      ctx.fillRect(plate.x, y, plate.w, Math.max(5, plate.h - depress));
+      ctx.fillStyle = plate.pressed ? PALETTE.amberBright : PALETTE.ivory;
+      ctx.fillRect(plate.x + 2, y, plate.w - 4, 3);
+    }
+  }
+
+  _drawBlocks(ctx, blocks) {
+    for (const b of blocks) {
+      ctx.save();
+      // Drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fillRect(b.x + 4, b.y + b.h - 3, b.w - 8, 6);
+
+      // Glazed porcelain block body
+      const grad = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+      grad.addColorStop(0, '#f2ead9');
+      grad.addColorStop(0.55, '#d6ccb4');
+      grad.addColorStop(1, '#9aa8a4');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+      ctx.fill();
+
+      // Terracotta rim border
+      ctx.strokeStyle = PALETTE.terracotta;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3, 7);
+      ctx.stroke();
+
+      // Center teal-and-amber ceramic seal
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      ctx.fillStyle = PALETTE.jadeGlaze;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.amber;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  _drawShards(ctx, shards, t) {
+    for (const s of shards) {
+      if (s.collected) continue;
+      const bob = Math.sin(t * 2.8 + s.x * 0.03) * 6;
+      const sx = s.x;
+      const sy = s.y + bob;
+
+      // Halo
+      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
+      g.addColorStop(0, 'rgba(255, 227, 163, 0.55)');
+      g.addColorStop(1, 'rgba(247, 181, 82, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Diamond ceramic shard
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(Math.sin(t * 1.4 + s.y) * 0.12);
+      ctx.fillStyle = PALETTE.amberBright;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-10, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = PALETTE.amberWarm;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(4, -1);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-4, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawPlayer(ctx, p, t) {
+    const cx = p.x + p.w / 2;
+    const state = p.animState || 'idle';
+    const animT = p.animTime || t;
+    const facing = p.facing || 1;
+    const scaleX = p.scaleX || 1;
+    const scaleY = p.scaleY || 1;
+
+    // Animation kinematics
+    const isMoving = state === 'walk' || state === 'run';
+    const freq = state === 'run' ? 15 : 9;
+    const stride = isMoving ? Math.sin(animT * freq) : 0;
+    const bob =
+      state === 'idle'
+        ? Math.sin(t * 2.6) * 1.4
+        : isMoving
+          ? Math.abs(Math.cos(animT * freq)) * (state === 'run' ? -3.2 : -1.8)
+          : 0;
+    const lean =
+      state === 'run'
+        ? facing * 0.14
+        : state === 'walk'
+          ? facing * 0.06
+          : state === 'jump'
+            ? facing * 0.05
+            : state === 'fall'
+              ? facing * -0.04
+              : 0;
+
+    ctx.save();
+    ctx.translate(cx, p.y + p.h);
+    ctx.scale(scaleX, scaleY);
+
+    // Grounded soft shadow
+    ctx.fillStyle = 'rgba(4, 14, 18, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.onGround ? 14 : 10, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ambient warm lantern aura around the character
+    const glow = ctx.createRadialGradient(0, -p.h / 2, 4, 0, -p.h / 2, 46);
+    glow.addColorStop(0, 'rgba(247, 181, 82, 0.24)');
+    glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, -p.h / 2, 46, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+    ctx.rotate(lean);
+
+    // Flowing celadon-teal scarf behind neck
+    const scarfDir = -facing;
+    const scarfWave = Math.sin(t * (state === 'run' ? 14 : 7)) * (state === 'run' ? 6 : 3.5);
+    const scarfLen = state === 'run' ? 28 : state === 'walk' ? 22 : 17;
+    ctx.strokeStyle = PALETTE.seafoamRim;
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(scarfDir * 4, -p.h + 23);
+    ctx.quadraticCurveTo(
+      scarfDir * (scarfLen * 0.55),
+      -p.h + 22 + scarfWave,
+      scarfDir * scarfLen,
+      -p.h + 29 - scarfWave * 0.4
+    );
+    ctx.stroke();
+
+    // Cute ceramic feet
+    const leftFootX = -5 + (isMoving ? stride * 7 : state === 'jump' ? -3 : 0);
+    const rightFootX = 5 - (isMoving ? stride * 7 : state === 'jump' ? 3 : 0);
+    const leftFootY = state === 'jump' ? -7 : Math.min(0, isMoving ? -stride * 4 : 0);
+    const rightFootY = state === 'jump' ? -4 : Math.min(0, isMoving ? stride * 4 : 0);
+
+    ctx.fillStyle = PALETTE.terracottaDark;
+    ctx.beginPath();
+    ctx.ellipse(leftFootX, leftFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(rightFootX, rightFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back arm
+    const armSwing = isMoving ? stride * 7 : 0;
+    const backArmY = state === 'jump' || state === 'fall' ? -p.h + 18 : -p.h + 31 + armSwing * 0.4;
+    ctx.strokeStyle = PALETTE.ivoryShade;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-facing * 8, -p.h + 26);
+    ctx.lineTo(-facing * 13, backArmY);
+    ctx.stroke();
+
+    // Handcrafted porcelain tunic body
+    const bodyGrad = ctx.createLinearGradient(-12, -p.h + 18, 12, -4);
+    bodyGrad.addColorStop(0, '#fffaf0');
+    bodyGrad.addColorStop(0.55, PALETTE.ivory);
+    bodyGrad.addColorStop(1, '#cfc3ab');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(-11, -6);
+    ctx.quadraticCurveTo(-13, -p.h + 23, -8, -p.h + 21);
+    ctx.lineTo(8, -p.h + 21);
+    ctx.quadraticCurveTo(13, -p.h + 23, 11, -6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Terracotta tunic hem & jade glaze collar
+    ctx.fillStyle = PALETTE.terracotta;
+    ctx.fillRect(-11, -11, 22, 5);
+    ctx.fillStyle = PALETTE.jadeGlaze;
+    ctx.beginPath();
+    ctx.roundRect(-10, -p.h + 20, 20, 6, 3);
+    ctx.fill();
+
+    // Painted ceramic diamond motif + warm amber core on chest
+    ctx.fillStyle = PALETTE.amberBright;
+    ctx.beginPath();
+    ctx.arc(facing * 3, -p.h + 32, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldInlay;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE.jadeGlaze;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-11, -6);
+    ctx.quadraticCurveTo(-13, -p.h + 23, -8, -p.h + 21);
+    ctx.lineTo(8, -p.h + 21);
+    ctx.quadraticCurveTo(13, -p.h + 23, 11, -6);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Front arm
+    const frontArmY = state === 'jump' || state === 'fall' ? -p.h + 16 : -p.h + 31 - armSwing * 0.4;
+    ctx.strokeStyle = PALETTE.ivory;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(facing * 8, -p.h + 26);
+    ctx.lineTo(facing * 14, frontArmY);
+    ctx.stroke();
+
+    // Cute rounded porcelain head (consistent chibi proportion)
+    const headY = -p.h + 11;
+    const headGrad = ctx.createRadialGradient(-4, headY - 5, 2, 0, headY, 14);
+    headGrad.addColorStop(0, '#fffdf7');
+    headGrad.addColorStop(0.68, PALETTE.ivory);
+    headGrad.addColorStop(1, '#d1c4aa');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.arc(0, headY, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Terracotta ceramic hairline rim
+    ctx.strokeStyle = PALETTE.terracotta;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Subtle specular glaze shine on top-left of head
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.beginPath();
+    ctx.ellipse(-4.5, headY - 6.5, 3.6, 1.8, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Little golden-teal ceramic hairpin / finial on crown
+    ctx.fillStyle = PALETTE.goldInlay;
+    ctx.beginPath();
+    ctx.arc(0, headY - 12.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expressive face (shifted slightly in facing direction)
+    const fx = facing * 2.8;
+    const fy = headY + 1;
+
+    // Rosy terracotta cheek blushes
+    ctx.fillStyle = 'rgba(218, 122, 92, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(fx - 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(fx + 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes (with blink & state expressions)
+    ctx.fillStyle = PALETTE.deepTeal;
+    if (p.isBlinking) {
+      ctx.strokeStyle = PALETTE.deepTeal;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(fx - 5.5, fy);
+      ctx.lineTo(fx - 2.3, fy);
+      ctx.moveTo(fx + 2.3, fy);
+      ctx.lineTo(fx + 5.5, fy);
+      ctx.stroke();
+    } else {
+      const eyeR = state === 'jump' || state === 'fall' ? 2.5 : 2.2;
+      ctx.beginPath();
+      ctx.arc(fx - 3.9, fy, eyeR, 0, Math.PI * 2);
+      ctx.arc(fx + 3.9, fy, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sparkle highlights
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath();
+      ctx.arc(fx - 3.2, fy - 0.8, 0.9, 0, Math.PI * 2);
+      ctx.arc(fx + 4.6, fy - 0.8, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Expressive tiny mouth
+    ctx.strokeStyle = PALETTE.deepTeal;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (state === 'jump') {
+      ctx.arc(fx, fy + 4.2, 1.5, 0, Math.PI * 2);
+    } else if (state === 'run') {
+      ctx.arc(fx, fy + 3.4, 2.4, 0.15, Math.PI - 0.15);
+    } else {
+      ctx.arc(fx, fy + 3.1, 2, 0.25, Math.PI - 0.25);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  _drawParticles(ctx, particles) {
+    for (const pt of particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.globalAlpha = alpha * pt.alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  _drawAtmosphereOverlay(ctx, level, t, px = 0) {
+    // Five layered atmospheric fog planes with parallax & gentle drift
+    const fogLayers = [
+      { y: WORLD.HEIGHT - 300, h: 120, color: 'rgba(13, 44, 54, 0.08)', speed: 8, parallax: 0.12 },
+      { y: WORLD.HEIGHT - 240, h: 120, color: 'rgba(19, 58, 69, 0.10)', speed: 13, parallax: 0.22 },
+      { y: WORLD.HEIGHT - 190, h: 110, color: 'rgba(28, 76, 88, 0.11)', speed: 18, parallax: 0.34 },
+      { y: WORLD.HEIGHT - 140, h: 95, color: 'rgba(214, 152, 68, 0.06)', speed: 24, parallax: 0.48 },
+      { y: WORLD.HEIGHT - 96, h: 80, color: 'rgba(247, 181, 82, 0.08)', speed: 30, parallax: 0.65 },
+    ];
+    for (let i = 0; i < fogLayers.length; i++) {
+      const f = fogLayers[i];
+      const drift = Math.sin(t * 0.35 + i * 1.4) * f.speed - px * f.parallax;
+      const g = ctx.createLinearGradient(0, f.y, 0, f.y + f.h);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, f.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(drift - 120, f.y, WORLD.WIDTH + 240, f.h);
+    }
+
+    // Subtle rising kiln embers
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      const ex = (i * 97 + Math.sin(t * 0.7 + i * 2.1) * 34 + WORLD.WIDTH) % WORLD.WIDTH;
+      const ey = WORLD.HEIGHT - 70 - ((t * (18 + (i % 5) * 6) + i * 63) % (WORLD.HEIGHT - 90));
+      const alpha = 0.25 + 0.35 * Math.sin(t * 3 + i);
+      ctx.fillStyle = `rgba(255, 221, 148, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.5 + (i % 2) * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Deep teal edge vignette for cinematic framing
+    const vig = ctx.createRadialGradient(
+      WORLD.WIDTH / 2,
+      WORLD.HEIGHT / 2,
+      WORLD.WIDTH * 0.28,
+      WORLD.WIDTH / 2,
+      WORLD.HEIGHT / 2,
+      WORLD.WIDTH * 0.68
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(3, 10, 13, 0.56)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+  }
+}
+
+
+
+  // --- game.js ---
+
+
+
+
+
+
+
+
+
+
+
+
+/**
+ * Main game controller orchestrating state, chambers, physics, player,
+ * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
+ */
+class Game {
+  constructor({ renderer, input, onHudUpdate, onModeChange }) {
+    this.renderer = renderer;
+    this.input = input;
+    this.onHudUpdate = onHudUpdate || (() => {});
+    this.onModeChange = onModeChange || (() => {});
+
+    this.chambers = new ChamberManager();
+    this.progression = new ProgressionSystem();
+    this.enemies = new EnemySystem();
+    this.bosses = new BossSystem();
+    this.interactions = new InteractionSystem();
+    this.state = new GameState(this.chambers.load(0));
+
+    this.bosses.load(this.state.level.boss);
+    this._seedAmbientMotes();
+    this._emitHud();
+
+    this.rafId = null;
+    this.lastTimestamp = 0;
+    this.accumulator = 0;
+    this.fixedStep = 1 / 60;
+    this.fadeAlpha = 0;
+    this._loop = this._loop.bind(this);
+  }
+
+  get mode() {
+    return this.state.mode;
+  }
+
+  _seedAmbientMotes() {
+    this.state.particles = [];
+    for (let i = 0; i < 36; i++) {
+      this.state.particles.push({
+        x: Math.random() * WORLD.WIDTH,
+        y: Math.random() * (WORLD.HEIGHT - 90),
+        vx: (Math.random() - 0.5) * 14,
+        vy: -6 - Math.random() * 14,
+        size: 1.2 + Math.random() * 2.2,
+        life: Math.random() * 5,
+        maxLife: 5 + Math.random() * 4,
+        alpha: 0.45,
+        color: Math.random() > 0.35 ? PALETTE.amberBright : PALETTE.paleCeladon,
+        ambient: true,
+      });
+    }
+  }
+
+  _spawnBurst(x, y, count, color, speed = 130) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const mag = (0.35 + Math.random() * 0.65) * speed;
+      this.state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * mag,
+        vy: Math.sin(angle) * mag - 20,
+        size: 1.8 + Math.random() * 2.8,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        alpha: 0.9,
+        color,
+        ambient: false,
+      });
+    }
+  }
+
+  start() {
+    if (this.rafId !== null) return;
+    this.lastTimestamp = performance.now();
+    this.rafId = requestAnimationFrame(this._loop);
+  }
+
+  stop() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  setMode(newMode) {
+    this.state.mode = newMode;
+    this.onModeChange(newMode);
+  }
+
+  startGame() {
+    this.progression.reset();
+    this.loadLevel(0);
+    this.setMode('playing');
+  }
+
+  restartLevel() {
+    this.loadLevel(this.chambers.currentIndex, true);
+    this.fadeAlpha = 0.65;
+    this.setMode('playing');
+  }
+
+  retryFromCheckpoint() {
+    this.loadLevel(this.chambers.currentIndex, true);
+    this.fadeAlpha = 0.85;
+    this.setMode('playing');
+  }
+
+  togglePause() {
+    if (this.state.mode === 'playing') {
+      this.setMode('paused');
+    } else if (this.state.mode === 'paused') {
+      this.setMode('playing');
+    }
+  }
+
+  loadLevel(index, preserveProgress = false) {
+    const chamber = this.chambers.load(index);
+
+    if (preserveProgress) {
+      // Preserve collected shards in this chamber
+      for (const s of chamber.shards) {
+        if (this.progression.hasShard(s.id)) s.collected = true;
+      }
+      // Restore player at the latest activated checkpoint
+      const savedCp = this.progression.getCheckpoint(chamber.id);
+      if (savedCp) {
+        chamber.spawn = { x: savedCp.x - 14, y: savedCp.y - 48 };
+        for (const cp of chamber.checkpoints) {
+          if (cp.id === savedCp.id) cp.activated = true;
+        }
+      }
+    }
+
+    this.state.setChamber(chamber);
+    this.bosses.load(chamber.boss);
+    this._seedAmbientMotes();
+    this._emitHud();
+  }
+
+  _emitHud() {
+    this.onHudUpdate(this.state.getHudSnapshot());
+  }
+
+  _loop(timestamp) {
+    const rawDt = (timestamp - this.lastTimestamp) / 1000;
+    this.lastTimestamp = timestamp;
+    const dt = Math.min(WORLD.FIXED_DT_MAX, Math.max(0, rawDt));
+
+    this._handleGlobalKeys();
+
+    if (this.state.mode === 'playing') {
+      this.accumulator += dt;
+      while (this.accumulator >= this.fixedStep) {
+        this._stepSimulation(this.fixedStep);
+        this.accumulator -= this.fixedStep;
+      }
+    } else {
+      this.accumulator = 0;
+      // Keep the temple atmosphere gently breathing on title/pause/victory
+      this.state.time += dt * 0.7;
+      this._updateParticles(dt * 0.7);
+    }
+
+    this.renderer.render({
+      time: this.state.time,
+      level: this.state.level,
+      player: this.state.player,
+      particles: this.state.particles,
+      portalUnlocked: this.state.portalUnlocked,
+      activeInteraction: this.interactions.activeTarget,
+      boss: this.bosses.activeBoss,
+      camera: this.state.camera,
+      fadeAlpha: this.fadeAlpha,
+    });
+
+    if (this.fadeAlpha > 0) {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.2);
+    }
+
+    this.input.clearFrame();
+    this.rafId = requestAnimationFrame(this._loop);
+  }
+
+  _stepSimulation(dt) {
+    const { level, player } = this.state;
+    const onBurst = (x, y, count, color, speed) => this._spawnBurst(x, y, count, color, speed);
+
+    this.state.time += dt;
+    this.input.update(dt);
+
+    // Core platform, hazard, movement & physics
+    stepPlatforms(level.platforms, this.state.time);
+    stepHazards(level.hazards, this.state.time);
+    updatePlayer(player, level, this.input, dt, { onBurst });
+    stepBlocks(level.blocks, level.platforms, dt);
+
+    // Hazard collision retries smoothly from latest checkpoint
+    if (checkHazardCollision(level.hazards, player)) {
+      this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 16, PALETTE.terracotta, 180);
+      this.retryFromCheckpoint();
+      return;
+    }
+
+    // Activate checkpoints on pass-through
+    for (const cp of level.checkpoints || []) {
+      if (cp.activated) continue;
+      const dx = player.x + player.w / 2 - cp.x;
+      const dy = player.y + player.h / 2 - (cp.y - 32);
+      if (Math.hypot(dx, dy) < 42) {
+        cp.activated = true;
+        this.progression.setCheckpoint(level.id, cp);
+        this._spawnBurst(cp.x, cp.y - 48, 16, PALETTE.amberBright, 140);
+      }
+    }
+
+    // Collectibles & progression
+    const collected = updateCollectibles(level, player, {
+      onBurst,
+      onCollect: (shard) => this.progression.recordShard(shard.id),
+    });
+    if (collected > 0) {
+      this._emitHud();
+    }
+
+    // Interactions, enemies, and boss encounter hooks
+    this.interactions.update(level, player, this.input, {
+      onInteract: (target) => {
+        if (target.onTrigger) target.onTrigger(this);
+      },
+    });
+    this.enemies.update(level, player, dt, {
+      onPlayerHit: () => this.restartLevel(),
+    });
+    this.bosses.update(dt, {
+      onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
+    });
+
+    // Puzzles & chamber transition
+    updatePlates(level, player, dt, { onBurst });
+    this.state.portalUnlocked = isPortalUnlocked(level);
+
+    const enteredPortal = updatePortal(level, player, dt);
+    if (enteredPortal) {
+      this.progression.markChamberCleared(level.id);
+      if (this.chambers.hasNext()) {
+        this.loadLevel(this.chambers.currentIndex + 1);
+      } else {
+        this.setMode('victory');
+      }
+    }
+
+    this._updateCamera(dt);
+    this._updateParticles(dt);
+  }
+
+  _updateCamera(dt) {
+    const cam = this.state.camera;
+    const { level, player } = this.state;
+    const levelW = level.width || WORLD.WIDTH;
+    const maxCamX = Math.max(0, levelW - WORLD.WIDTH);
+
+    // Gentle look-ahead in the facing direction
+    const lookAhead = player.facing * 52;
+    const desiredX = player.x + player.w / 2 + lookAhead - WORLD.WIDTH / 2;
+    cam.targetX = Math.max(0, Math.min(maxCamX, desiredX));
+
+    // Smooth exponential damping
+    const smooth = 1 - Math.exp(-6.5 * dt);
+    cam.x += (cam.targetX - cam.x) * smooth;
+  }
+
+  _handleGlobalKeys() {
+    if (this.input.wasPressed('Escape') || this.input.wasPressed('KeyP')) {
+      this.togglePause();
+    }
+    if (this.input.wasPressed('KeyR') && (this.state.mode === 'playing' || this.state.mode === 'paused')) {
+      this.restartLevel();
+    }
+  }
+
+  _updateParticles(dt) {
+    const particles = this.state.particles;
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+
+      if (pt.ambient) {
+        if (pt.life <= 0 || pt.y < -10) {
+          pt.x = Math.random() * WORLD.WIDTH;
+          pt.y = WORLD.HEIGHT - 96;
+          pt.life = pt.maxLife;
+        }
+      } else {
+        pt.vy += 260 * dt;
+        if (pt.life <= 0) {
+          particles.splice(i, 1);
+        }
+      }
+    }
+  }
+}
+
+
+  // --- main.js ---
+
+
+
+
+const SETTINGS_KEY = 'ceramic-aperture-settings';
+
+const stage = document.getElementById('canvas-stage');
+const canvas = document.getElementById('game-canvas');
+const hudRoom = document.getElementById('hud-room');
+const hudShards = document.getElementById('hud-shards');
+
+const overlayTitle = document.getElementById('overlay-title');
+const overlayPause = document.getElementById('overlay-pause');
+const overlayVictory = document.getElementById('overlay-victory');
+
+const panelMain = document.getElementById('panel-main');
+const panelLevels = document.getElementById('panel-levels');
+const panelSettings = document.getElementById('panel-settings');
+const panelExit = document.getElementById('panel-exit');
+const levelGrid = document.getElementById('level-grid');
+
+const btnStart = document.getElementById('btn-start');
+const btnLevels = document.getElementById('btn-levels');
+const btnSettings = document.getElementById('btn-settings');
+const btnExit = document.getElementById('btn-exit');
+const btnPause = document.getElementById('btn-pause');
+const btnResume = document.getElementById('btn-resume');
+const btnRestart = document.getElementById('btn-restart');
+const btnReplay = document.getElementById('btn-replay');
+
+const settingGlow = document.getElementById('setting-glow');
+const settingMotes = document.getElementById('setting-motes');
+const settingReduced = document.getElementById('setting-reduced');
+
+const input = new InputManager(window);
+const renderer = new Renderer(canvas);
+
+function showMenuPanel(targetPanel) {
+  [panelMain, panelLevels, panelSettings, panelExit].forEach((panel) => {
+    panel.classList.toggle('hidden', panel !== targetPanel);
+  });
+}
+
+function syncOverlay(mode) {
+  overlayTitle.classList.toggle('hidden', mode !== 'title');
+  overlayPause.classList.toggle('hidden', mode !== 'paused');
+  overlayVictory.classList.toggle('hidden', mode !== 'victory');
+  if (mode === 'title') {
+    showMenuPanel(panelMain);
+  }
+}
+
+const game = new Game({
+  renderer,
+  input,
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal }) => {
+    hudRoom.textContent = roomName;
+    hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
+  },
+  onModeChange: syncOverlay,
+});
+
+function buildLevelSelect() {
+  levelGrid.innerHTML = '';
+  LEVELS.forEach((lvl, idx) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'level-card';
+    card.innerHTML = `<span>${lvl.name}</span><small>${lvl.shards.length} Shards</small>`;
+    card.addEventListener('click', () => {
+      game.loadLevel(idx);
+      game.setMode('playing');
+    });
+    levelGrid.appendChild(card);
+  });
+}
+
+function applySettings(settings) {
+  const glowRatio = Math.max(0, Math.min(100, Number(settings.glow ?? 80))) / 100;
+  document.documentElement.style.setProperty('--aura-strength', String(glowRatio));
+  document.body.classList.toggle('hide-motes', settings.motes === false);
+  document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
+
+  settingGlow.value = String(settings.glow ?? 80);
+  settingMotes.checked = settings.motes !== false;
+  settingReduced.checked = Boolean(settings.reducedMotion);
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return { glow: 80, motes: true, reducedMotion: false };
+}
+
+function saveSettings() {
+  const next = {
+    glow: Number(settingGlow.value),
+    motes: settingMotes.checked,
+    reducedMotion: settingReduced.checked,
+  };
+  applySettings(next);
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function resizeCanvas() {
+  const rect = stage.getBoundingClientRect();
+  renderer.resize(rect.width, rect.height);
+}
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+buildLevelSelect();
+applySettings(loadSettings());
+
+btnStart.addEventListener('click', () => game.startGame());
+btnLevels.addEventListener('click', () => showMenuPanel(panelLevels));
+btnSettings.addEventListener('click', () => showMenuPanel(panelSettings));
+btnExit.addEventListener('click', () => showMenuPanel(panelExit));
+
+document.querySelectorAll('[data-back-menu]').forEach((btn) => {
+  btn.addEventListener('click', () => showMenuPanel(panelMain));
+});
+
+settingGlow.addEventListener('input', saveSettings);
+settingMotes.addEventListener('change', saveSettings);
+settingReduced.addEventListener('change', saveSettings);
+
+btnPause.addEventListener('click', () => game.togglePause());
+btnResume.addEventListener('click', () => game.togglePause());
+btnRestart.addEventListener('click', () => game.restartLevel());
+btnReplay.addEventListener('click', () => game.startGame());
+
+syncOverlay(game.mode);
+game.start();
+
+})();

@@ -37,6 +37,7 @@ export class Game {
     this.lastTimestamp = 0;
     this.accumulator = 0;
     this.fixedStep = 1 / 60;
+    this.fadeAlpha = 0;
     this._loop = this._loop.bind(this);
   }
 
@@ -106,7 +107,14 @@ export class Game {
   }
 
   restartLevel() {
-    this.loadLevel(this.chambers.currentIndex);
+    this.loadLevel(this.chambers.currentIndex, true);
+    this.fadeAlpha = 0.65;
+    this.setMode('playing');
+  }
+
+  retryFromCheckpoint() {
+    this.loadLevel(this.chambers.currentIndex, true);
+    this.fadeAlpha = 0.85;
     this.setMode('playing');
   }
 
@@ -118,8 +126,24 @@ export class Game {
     }
   }
 
-  loadLevel(index) {
+  loadLevel(index, preserveProgress = false) {
     const chamber = this.chambers.load(index);
+
+    if (preserveProgress) {
+      // Preserve collected shards in this chamber
+      for (const s of chamber.shards) {
+        if (this.progression.hasShard(s.id)) s.collected = true;
+      }
+      // Restore player at the latest activated checkpoint
+      const savedCp = this.progression.getCheckpoint(chamber.id);
+      if (savedCp) {
+        chamber.spawn = { x: savedCp.x - 14, y: savedCp.y - 48 };
+        for (const cp of chamber.checkpoints) {
+          if (cp.id === savedCp.id) cp.activated = true;
+        }
+      }
+    }
+
     this.state.setChamber(chamber);
     this.bosses.load(chamber.boss);
     this._seedAmbientMotes();
@@ -159,7 +183,12 @@ export class Game {
       activeInteraction: this.interactions.activeTarget,
       boss: this.bosses.activeBoss,
       camera: this.state.camera,
+      fadeAlpha: this.fadeAlpha,
     });
+
+    if (this.fadeAlpha > 0) {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.2);
+    }
 
     this.input.clearFrame();
     this.rafId = requestAnimationFrame(this._loop);
@@ -178,11 +207,23 @@ export class Game {
     updatePlayer(player, level, this.input, dt, { onBurst });
     stepBlocks(level.blocks, level.platforms, dt);
 
-    // Hazard collision reset
+    // Hazard collision retries smoothly from latest checkpoint
     if (checkHazardCollision(level.hazards, player)) {
       this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 16, PALETTE.terracotta, 180);
-      this.restartLevel();
+      this.retryFromCheckpoint();
       return;
+    }
+
+    // Activate checkpoints on pass-through
+    for (const cp of level.checkpoints || []) {
+      if (cp.activated) continue;
+      const dx = player.x + player.w / 2 - cp.x;
+      const dy = player.y + player.h / 2 - (cp.y - 32);
+      if (Math.hypot(dx, dy) < 42) {
+        cp.activated = true;
+        this.progression.setCheckpoint(level.id, cp);
+        this._spawnBurst(cp.x, cp.y - 48, 16, PALETTE.amberBright, 140);
+      }
     }
 
     // Collectibles & progression

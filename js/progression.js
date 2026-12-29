@@ -11,6 +11,19 @@ export class ProgressionSystem {
     this.clearedChambers = new Set();
     this.collectedShardIds = new Set();
     this.flags = new Set();
+    this.activeCheckpoints = new Map();
+  }
+
+  setCheckpoint(chamberId, checkpoint) {
+    this.activeCheckpoints.set(chamberId, { id: checkpoint.id, x: checkpoint.x, y: checkpoint.y });
+  }
+
+  getCheckpoint(chamberId) {
+    return this.activeCheckpoints.get(chamberId) || null;
+  }
+
+  hasShard(shardId) {
+    return this.collectedShardIds.has(shardId);
   }
 
   markChamberCleared(chamberId) {

@@ -57,6 +57,7 @@ export class Renderer {
     this._drawLanterns(ctx, level, t);
     this._drawPortal(ctx, level.portal, state.portalUnlocked, t);
     this._drawPlatforms(ctx, level.platforms);
+    this._drawCheckpoints(ctx, level.checkpoints, t);
     this._drawHazards(ctx, level.hazards, t);
     this._drawPlates(ctx, level.plates);
     this._drawBlocks(ctx, level.blocks);
@@ -67,6 +68,12 @@ export class Renderer {
 
     // Five layered atmospheric fog planes + embers + vignette
     this._drawAtmosphereOverlay(ctx, level, t, parallaxOffset);
+
+    // Smooth retry fade overlay
+    if (state.fadeAlpha && state.fadeAlpha > 0.01) {
+      ctx.fillStyle = `rgba(6, 19, 23, ${Math.min(1, state.fadeAlpha)})`;
+      ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+    }
 
     ctx.restore();
   }
@@ -464,6 +471,55 @@ export class Renderer {
       // Soft bottom shadow
       ctx.fillStyle = 'rgba(4, 12, 15, 0.45)';
       ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
+
+      ctx.restore();
+    }
+  }
+
+  _drawCheckpoints(ctx, checkpoints, t) {
+    if (!checkpoints || checkpoints.length === 0) return;
+    for (const cp of checkpoints) {
+      const lit = Boolean(cp.activated);
+      const x = cp.x;
+      const y = cp.y;
+      ctx.save();
+
+      // Pedestal
+      ctx.fillStyle = '#1b4954';
+      ctx.fillRect(x - 10, y - 16, 20, 16);
+      ctx.fillStyle = PALETTE.terracotta;
+      ctx.fillRect(x - 12, y - 18, 24, 4);
+
+      // Spire rod
+      ctx.fillStyle = PALETTE.goldInlay;
+      ctx.fillRect(x - 2, y - 48, 4, 30);
+
+      // Glow when activated
+      if (lit) {
+        const pulse = 0.9 + Math.sin(t * 4 + x) * 0.12;
+        const g = ctx.createRadialGradient(x, y - 50, 2, x, y - 50, 38 * pulse);
+        g.addColorStop(0, 'rgba(255, 227, 163, 0.72)');
+        g.addColorStop(0.5, 'rgba(247, 181, 82, 0.25)');
+        g.addColorStop(1, 'rgba(247, 181, 82, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y - 50, 38 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ceramic diamond lantern
+      ctx.fillStyle = lit ? PALETTE.amberBright : PALETTE.paleCeladon;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 62);
+      ctx.lineTo(x + 9, y - 50);
+      ctx.lineTo(x, y - 38);
+      ctx.lineTo(x - 9, y - 50);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = lit ? PALETTE.amberWarm : PALETTE.jadeGlaze;
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
       ctx.restore();
     }
@@ -967,3 +1023,4 @@ export class Renderer {
     ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
   }
 }
+

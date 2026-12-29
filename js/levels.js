@@ -34,6 +34,10 @@ export const LEVELS = [
       { id: 'h-vent-1', type: 'ember_vent', x: 380, y: 632, w: 46, h: 12, plumeH: 108, cycle: 4.4, phase: 0.2 },
       { id: 'h-spike-1', type: 'spike', x: 912, y: 614, w: 68, h: 18 },
     ],
+    checkpoints: [
+      { id: 'cp-1a', x: 640, y: 632 },
+      { id: 'cp-1b', x: 1015, y: 388 },
+    ],
     shards: [
       { id: 's1', x: 250, y: 472 },
       { id: 's2', x: 535, y: 248 },
@@ -76,6 +80,10 @@ export const LEVELS = [
     hazards: [
       { id: 'h-blade-1', type: 'blade', x: 525, y: 342, r: 18, moveX: 0, moveY: 56, speed: 1.9, phase: 0 },
       { id: 'h-vent-2', type: 'ember_vent', x: 650, y: 632, w: 46, h: 12, plumeH: 118, cycle: 4.0, phase: 1.1 },
+    ],
+    checkpoints: [
+      { id: 'cp-2a', x: 615, y: 492 },
+      { id: 'cp-2b', x: 1035, y: 308 },
     ],
     shards: [
       { id: 'c1', x: 440, y: 366 },
@@ -122,6 +130,7 @@ export function cloneLevel(levelIndex) {
       warning: false,
       intensity: 0,
     })),
+    checkpoints: (src.checkpoints || []).map((cp) => ({ ...cp, activated: false })),
     shards: src.shards.map((s) => ({ ...s, collected: false })),
     lanterns: src.lanterns.map((l) => ({ ...l })),
     columns: src.columns.map((c) => ({ ...c })),
