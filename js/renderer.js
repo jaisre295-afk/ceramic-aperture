@@ -112,10 +112,84 @@ export class Renderer {
     }
 
     // Distant frieze band
-    ctx.fillStyle = 'rgba(11, 34, 40, 0.65)';
-    ctx.fillRect(0, 46, WORLD.WIDTH, 22);
-    ctx.fillStyle = 'rgba(247, 181, 82, 0.22)';
-    ctx.fillRect(0, 67, WORLD.WIDTH, 2);
+    ctx.fillStyle = 'rgba(11, 34, 40, 0.72)';
+    ctx.fillRect(0, 46, WORLD.WIDTH, 24);
+    ctx.fillStyle = 'rgba(247, 181, 82, 0.28)';
+    ctx.fillRect(0, 69, WORLD.WIDTH, 2);
+
+    // Carved ancient geometric symbols along the frieze
+    ctx.strokeStyle = 'rgba(247, 181, 82, 0.26)';
+    ctx.lineWidth = 1.2;
+    for (let sx = 48; sx < WORLD.WIDTH - 40; sx += 96) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 52);
+      ctx.lineTo(sx + 6, 58);
+      ctx.lineTo(sx, 64);
+      ctx.lineTo(sx - 6, 58);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, 58, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 227, 163, 0.32)';
+      ctx.fill();
+    }
+
+    // Tile medallions set between temple arches
+    for (let i = 0; i < archCount; i++) {
+      const cx = archSpacing * i + archSpacing / 2;
+      const my = 228;
+      ctx.save();
+      ctx.translate(cx, my);
+      ctx.strokeStyle = 'rgba(168, 211, 212, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(247, 181, 82, 0.2)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let k = 0; k < 8; k++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = k % 2 === 0 ? 'rgba(247, 181, 82, 0.18)' : 'rgba(168, 211, 212, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(3, -9);
+        ctx.lineTo(0, -5);
+        ctx.lineTo(-3, -9);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Magical glowing kiln hearth in the center background
+    const kilnX = WORLD.WIDTH / 2;
+    const kilnBaseY = WORLD.HEIGHT - 88;
+    const kilnGlow = 0.88 + Math.sin(t * 2.2) * 0.12;
+    const hearth = ctx.createRadialGradient(kilnX, kilnBaseY - 68, 12, kilnX, kilnBaseY - 68, 165 * kilnGlow);
+    hearth.addColorStop(0, 'rgba(255, 227, 163, 0.26)');
+    hearth.addColorStop(0.45, 'rgba(224, 137, 44, 0.11)');
+    hearth.addColorStop(1, 'rgba(140, 72, 19, 0)');
+    ctx.fillStyle = hearth;
+    ctx.beginPath();
+    ctx.arc(kilnX, kilnBaseY - 68, 165 * kilnGlow, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Kiln arch silhouette
+    ctx.save();
+    ctx.strokeStyle = 'rgba(217, 164, 85, 0.24)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(kilnX - 58, kilnBaseY);
+    ctx.lineTo(kilnX - 58, kilnBaseY - 64);
+    ctx.arc(kilnX, kilnBaseY - 64, 58, Math.PI, 0, false);
+    ctx.lineTo(kilnX + 58, kilnBaseY);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawLightShafts(ctx, level, t) {
@@ -322,15 +396,24 @@ export class Renderer {
       ctx.fillStyle = PALETTE.terracotta;
       ctx.fillRect(p.x, p.y + 10, p.w, 5);
 
-      // Subtle ceramic tile seams & hairline crackle
-      ctx.strokeStyle = 'rgba(6, 19, 23, 0.42)';
+      // Subtle rounded ceramic brick courses
+      const brickW = 58;
+      const brickH = 18;
+      ctx.strokeStyle = 'rgba(6, 19, 23, 0.36)';
       ctx.lineWidth = 1.2;
-      const tileW = 64;
-      for (let tx = p.x + tileW; tx < p.x + p.w - 8; tx += tileW) {
-        ctx.beginPath();
-        ctx.moveTo(tx, p.y + 15);
-        ctx.lineTo(tx, p.y + p.h);
-        ctx.stroke();
+      for (let by = p.y + 18, row = 0; by < p.y + p.h - 4; by += brickH, row++) {
+        const offset = row % 2 === 0 ? 0 : brickW / 2;
+        for (let bx = p.x - offset + 4; bx < p.x + p.w - 4; bx += brickW) {
+          const clampedX = Math.max(p.x + 2, bx);
+          const right = Math.min(p.x + p.w - 2, bx + brickW - 4);
+          const w = right - clampedX;
+          if (w < 8) continue;
+          const h = Math.min(brickH - 3, p.y + p.h - by - 2);
+          if (h < 6) continue;
+          ctx.beginPath();
+          ctx.roundRect(clampedX, by, w, h, 4);
+          ctx.stroke();
+        }
       }
 
       // Gold diamond inlay motifs on thicker platforms
@@ -709,6 +792,27 @@ export class Renderer {
   }
 
   _drawAtmosphereOverlay(ctx, level, t) {
+    // Low drifting temple fog along the chamber floor
+    const fogGrad = ctx.createLinearGradient(0, WORLD.HEIGHT - 160, 0, WORLD.HEIGHT - 40);
+    fogGrad.addColorStop(0, 'rgba(19, 55, 65, 0)');
+    fogGrad.addColorStop(0.65, 'rgba(31, 84, 96, 0.16)');
+    fogGrad.addColorStop(1, 'rgba(247, 181, 82, 0.08)');
+    ctx.fillStyle = fogGrad;
+    ctx.fillRect(0, WORLD.HEIGHT - 160, WORLD.WIDTH, 120);
+
+    // Subtle rising kiln embers
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      const ex = (i * 97 + Math.sin(t * 0.7 + i * 2.1) * 34 + WORLD.WIDTH) % WORLD.WIDTH;
+      const ey = WORLD.HEIGHT - 70 - ((t * (18 + (i % 5) * 6) + i * 63) % (WORLD.HEIGHT - 90));
+      const alpha = 0.25 + 0.35 * Math.sin(t * 3 + i);
+      ctx.fillStyle = `rgba(255, 221, 148, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.5 + (i % 2) * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
     // Deep teal edge vignette for cinematic framing
     const vig = ctx.createRadialGradient(
       WORLD.WIDTH / 2,
