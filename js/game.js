@@ -34,6 +34,8 @@ export class Game {
 
     this.rafId = null;
     this.lastTimestamp = 0;
+    this.accumulator = 0;
+    this.fixedStep = 1 / 60;
     this._loop = this._loop.bind(this);
   }
 
@@ -135,8 +137,13 @@ export class Game {
     this._handleGlobalKeys();
 
     if (this.state.mode === 'playing') {
-      this._stepSimulation(dt);
+      this.accumulator += dt;
+      while (this.accumulator >= this.fixedStep) {
+        this._stepSimulation(this.fixedStep);
+        this.accumulator -= this.fixedStep;
+      }
     } else {
+      this.accumulator = 0;
       // Keep the temple atmosphere gently breathing on title/pause/victory
       this.state.time += dt * 0.7;
       this._updateParticles(dt * 0.7);

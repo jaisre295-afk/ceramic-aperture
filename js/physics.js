@@ -1,4 +1,6 @@
-import { PHYSICS } from './config.js';
+import { PHYSICS, WORLD } from './config.js';
+
+const MAX_SUBSTEP_DIST = 10;
 
 /**
  * Axis-aligned bounding box overlap test.
@@ -34,65 +36,107 @@ export function constrainBlockX(block, platforms) {
 }
 
 /**
- * Move an entity horizontally and resolve against static platforms and pushable blocks.
+ * Move an entity horizontally with sub-stepping to prevent wall tunneling,
+ * and resolve against static platforms, pushable blocks, and chamber bounds.
  */
 export function resolveEntityX(entity, platforms, blocks, dt) {
-  entity.x += entity.vx * dt;
+  const totalDx = entity.vx * dt;
+  const steps = Math.max(1, Math.ceil(Math.abs(totalDx) / MAX_SUBSTEP_DIST));
+  const stepDx = totalDx / steps;
+  const stepDt = dt / steps;
 
-  for (const plat of platforms) {
-    if (!aabbOverlap(entity, plat)) continue;
-    if (entity.vx > 0) {
-      entity.x = plat.x - entity.w;
+  for (let s = 0; s < steps; s++) {
+    entity.x += stepDx;
+
+    // Clamp to chamber outer bounds
+    if (entity.x < 0) {
+      entity.x = 0;
       entity.vx = 0;
-    } else if (entity.vx < 0) {
-      entity.x = plat.x + plat.w;
+    } else if (entity.x + entity.w > WORLD.WIDTH) {
+      entity.x = WORLD.WIDTH - entity.w;
       entity.vx = 0;
     }
-  }
 
-  if (!blocks) return;
-  for (const b of blocks) {
-    if (!aabbOverlap(entity, b)) continue;
-    if (entity.vx > 0) {
-      b.x += PHYSICS.BLOCK_PUSH_SPEED * dt;
-      constrainBlockX(b, platforms);
-      entity.x = b.x - entity.w;
-      entity.vx = Math.min(entity.vx, PHYSICS.BLOCK_PUSH_SPEED);
-    } else if (entity.vx < 0) {
-      b.x -= PHYSICS.BLOCK_PUSH_SPEED * dt;
-      constrainBlockX(b, platforms);
-      entity.x = b.x + b.w;
-      entity.vx = Math.max(entity.vx, -PHYSICS.BLOCK_PUSH_SPEED);
+    for (const plat of platforms) {
+      if (!aabbOverlap(entity, plat)) continue;
+      if (entity.vx > 0 || entity.x + entity.w / 2 < plat.x + plat.w / 2) {
+        entity.x = plat.x - entity.w;
+      } else {
+        entity.x = plat.x + plat.w;
+      }
+      entity.vx = 0;
+    }
+
+    if (!blocks) continue;
+    for (const b of blocks) {
+      if (!aabbOverlap(entity, b)) continue;
+      if (entity.vx > 0) {
+        b.x += PHYSICS.BLOCK_PUSH_SPEED * stepDt;
+        constrainBlockX(b, platforms);
+        entity.x = b.x - entity.w;
+        entity.vx = Math.min(entity.vx, PHYSICS.BLOCK_PUSH_SPEED);
+      } else if (entity.vx < 0) {
+        b.x -= PHYSICS.BLOCK_PUSH_SPEED * stepDt;
+        constrainBlockX(b, platforms);
+        entity.x = b.x + b.w;
+        entity.vx = Math.max(entity.vx, -PHYSICS.BLOCK_PUSH_SPEED);
+      }
     }
   }
 }
 
 /**
- * Move an entity vertically and resolve against solid geometry.
+ * Move an entity vertically with sub-stepping to prevent falling through thin platforms.
  * Returns { landed: boolean, impactSpeed: number }.
  */
 export function resolveEntityY(entity, solids, dt) {
   const wasOnGround = Boolean(entity.onGround);
   entity.onGround = false;
-  entity.y += entity.vy * dt;
+
+  const totalDy = entity.vy * dt;
+  const steps = Math.max(1, Math.ceil(Math.abs(totalDy) / MAX_SUBSTEP_DIST));
+  const stepDy = totalDy / steps;
 
   let landed = false;
   let impactSpeed = 0;
 
-  for (const s of solids) {
-    if (!aabbOverlap(entity, s)) continue;
-    if (entity.vy > 0) {
-      entity.y = s.y - entity.h;
+  for (let i = 0; i < steps; i++) {
+    entity.y += stepDy;
+
+    // Prevent escaping above or below the chamber
+    if (entity.y < 0) {
+      entity.y = 0;
+      if (entity.vy < 0) entity.vy = 0;
+    } else if (entity.y + entity.h > WORLD.HEIGHT) {
+      entity.y = WORLD.HEIGHT - entity.h;
       if (!wasOnGround && entity.vy > 220) {
         landed = true;
         impactSpeed = entity.vy;
       }
       entity.vy = 0;
       entity.onGround = true;
-    } else if (entity.vy < 0) {
-      entity.y = s.y + s.h;
-      entity.vy = 0;
+      break;
     }
+
+    let hit = false;
+    for (const s of solids) {
+      if (!aabbOverlap(entity, s)) continue;
+      if (entity.vy >= 0) {
+        entity.y = s.y - entity.h;
+        if (!wasOnGround && entity.vy > 220) {
+          landed = true;
+          impactSpeed = entity.vy;
+        }
+        entity.vy = 0;
+        entity.onGround = true;
+      } else {
+        entity.y = s.y + s.h;
+        entity.vy = 0;
+      }
+      hit = true;
+      break;
+    }
+    if (hit) break;
   }
 
   return { landed, impactSpeed };
