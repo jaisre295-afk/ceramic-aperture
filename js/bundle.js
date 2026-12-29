@@ -2540,6 +2540,41 @@ const settingGlow = document.getElementById('setting-glow');
 const settingMotes = document.getElementById('setting-motes');
 const settingReduced = document.getElementById('setting-reduced');
 
+const apertureControls = document.getElementById('aperture-controls');
+const irisFocus = document.getElementById('iris-focus');
+const irisFocusVal = document.getElementById('iris-focus-val');
+const irisDial = document.getElementById('iris-dial');
+const irisDialVal = document.getElementById('iris-dial-val');
+
+function updateApertureReadout() {
+  const f = Number(irisFocus.value);
+  const d = Number(irisDial.value);
+  irisFocusVal.textContent = `${f}%`;
+  irisDialVal.textContent = `${d}Â°`;
+  const aligned = Math.abs(f - 70) <= 8 && Math.abs(d - 180) <= 18;
+  apertureControls.classList.toggle('aligned', aligned);
+}
+
+irisFocus.addEventListener('input', updateApertureReadout);
+irisDial.addEventListener('input', updateApertureReadout);
+window.addEventListener('keydown', (e) => {
+  if (game.mode !== 'playing') return;
+  if (e.code === 'KeyQ') {
+    irisFocus.value = String(Math.max(0, Number(irisFocus.value) - 5));
+    updateApertureReadout();
+  } else if (e.code === 'KeyE') {
+    irisFocus.value = String(Math.min(100, Number(irisFocus.value) + 5));
+    updateApertureReadout();
+  } else if (e.shiftKey && e.code === 'ArrowLeft') {
+    irisDial.value = String((Number(irisDial.value) - 10 + 360) % 360);
+    updateApertureReadout();
+  } else if (e.shiftKey && e.code === 'ArrowRight') {
+    irisDial.value = String((Number(irisDial.value) + 10) % 360);
+    updateApertureReadout();
+  }
+});
+updateApertureReadout();
+
 const input = new InputManager(window);
 const renderer = new Renderer(canvas);
 

@@ -608,3 +608,60 @@ body.reduced-motion .iris-pulse {
     grid-template-columns: 1fr;
   }
 }
+
+/* === Interactive Focus Slider & Iris Dial === */
+.aperture-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(6, 19, 23, 0.78);
+  border: 1px solid rgba(247, 181, 82, 0.36);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 4;
+}
+
+.dial-readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ivory-muted);
+}
+
+.dial-readout input[type="range"] {
+  width: 96px;
+  accent-color: var(--amber-glow);
+  cursor: pointer;
+}
+
+.dial-val {
+  min-width: 34px;
+  text-align: right;
+  color: var(--amber-glow);
+  font-variant-numeric: tabular-nums;
+}
+
+.aperture-controls.aligned {
+  border-color: var(--amber-glow);
+  box-shadow: 0 0 18px rgba(247, 181, 82, 0.42);
+}
+
+@media (max-width: 640px) {
+  .aperture-controls {
+    gap: 10px;
+    padding: 6px 12px;
+  }
+  .dial-readout input[type="range"] {
+    width: 68px;
+  }
+}

@@ -21,10 +21,23 @@
           </span>
         </div>
         <div class="hud-group hud-actions">
-          <span class="hud-hint">Move <kbd>A</kbd><kbd>D</kbd> · Jump <kbd>W</kbd>/<kbd>Space</kbd> · Reset <kbd>R</kbd></span>
+          <span class="hud-hint">Move <kbd>A</kbd><kbd>D</kbd> · Jump <kbd>W</kbd>/<kbd>Space</kbd> · Focus <kbd>Q</kbd><kbd>E</kbd> · Reset <kbd>R</kbd></span>
           <button type="button" class="icon-btn" id="btn-pause" title="Pause (Esc)" aria-label="Pause game">II</button>
         </div>
       </header>
+
+      <div class="aperture-controls" id="aperture-controls" aria-label="Iris focus and dial controls">
+        <div class="dial-readout">
+          <span class="dial-label">Focus</span>
+          <input type="range" id="iris-focus" min="0" max="100" value="50" aria-label="Aperture focus slider" />
+          <span class="dial-val" id="iris-focus-val">50%</span>
+        </div>
+        <div class="dial-readout">
+          <span class="dial-label">Iris Dial</span>
+          <input type="range" id="iris-dial" min="0" max="360" value="180" aria-label="Iris dial angle" />
+          <span class="dial-val" id="iris-dial-val">180°</span>
+        </div>
+      </div>
 
       <div class="overlay overlay-menu" id="overlay-title">
         <div class="menu-motes" aria-hidden="true">
