@@ -1,6 +1,9 @@
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { Game } from './game.js';
+import { LEVELS } from './levels.js';
+
+const SETTINGS_KEY = 'ceramic-aperture-settings';
 
 const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
@@ -11,19 +14,41 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayPause = document.getElementById('overlay-pause');
 const overlayVictory = document.getElementById('overlay-victory');
 
+const panelMain = document.getElementById('panel-main');
+const panelLevels = document.getElementById('panel-levels');
+const panelSettings = document.getElementById('panel-settings');
+const panelExit = document.getElementById('panel-exit');
+const levelGrid = document.getElementById('level-grid');
+
 const btnStart = document.getElementById('btn-start');
+const btnLevels = document.getElementById('btn-levels');
+const btnSettings = document.getElementById('btn-settings');
+const btnExit = document.getElementById('btn-exit');
 const btnPause = document.getElementById('btn-pause');
 const btnResume = document.getElementById('btn-resume');
 const btnRestart = document.getElementById('btn-restart');
 const btnReplay = document.getElementById('btn-replay');
 
+const settingGlow = document.getElementById('setting-glow');
+const settingMotes = document.getElementById('setting-motes');
+const settingReduced = document.getElementById('setting-reduced');
+
 const input = new InputManager(window);
 const renderer = new Renderer(canvas);
+
+function showMenuPanel(targetPanel) {
+  [panelMain, panelLevels, panelSettings, panelExit].forEach((panel) => {
+    panel.classList.toggle('hidden', panel !== targetPanel);
+  });
+}
 
 function syncOverlay(mode) {
   overlayTitle.classList.toggle('hidden', mode !== 'title');
   overlayPause.classList.toggle('hidden', mode !== 'paused');
   overlayVictory.classList.toggle('hidden', mode !== 'victory');
+  if (mode === 'title') {
+    showMenuPanel(panelMain);
+  }
 }
 
 const game = new Game({
@@ -36,6 +61,56 @@ const game = new Game({
   onModeChange: syncOverlay,
 });
 
+function buildLevelSelect() {
+  levelGrid.innerHTML = '';
+  LEVELS.forEach((lvl, idx) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'level-card';
+    card.innerHTML = `<span>${lvl.name}</span><small>${lvl.shards.length} Shards</small>`;
+    card.addEventListener('click', () => {
+      game.loadLevel(idx);
+      game.setMode('playing');
+    });
+    levelGrid.appendChild(card);
+  });
+}
+
+function applySettings(settings) {
+  const glowRatio = Math.max(0, Math.min(100, Number(settings.glow ?? 80))) / 100;
+  document.documentElement.style.setProperty('--aura-strength', String(glowRatio));
+  document.body.classList.toggle('hide-motes', settings.motes === false);
+  document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
+
+  settingGlow.value = String(settings.glow ?? 80);
+  settingMotes.checked = settings.motes !== false;
+  settingReduced.checked = Boolean(settings.reducedMotion);
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return { glow: 80, motes: true, reducedMotion: false };
+}
+
+function saveSettings() {
+  const next = {
+    glow: Number(settingGlow.value),
+    motes: settingMotes.checked,
+    reducedMotion: settingReduced.checked,
+  };
+  applySettings(next);
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
 function resizeCanvas() {
   const rect = stage.getBoundingClientRect();
   renderer.resize(rect.width, rect.height);
@@ -43,8 +118,22 @@ function resizeCanvas() {
 
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
+buildLevelSelect();
+applySettings(loadSettings());
 
 btnStart.addEventListener('click', () => game.startGame());
+btnLevels.addEventListener('click', () => showMenuPanel(panelLevels));
+btnSettings.addEventListener('click', () => showMenuPanel(panelSettings));
+btnExit.addEventListener('click', () => showMenuPanel(panelExit));
+
+document.querySelectorAll('[data-back-menu]').forEach((btn) => {
+  btn.addEventListener('click', () => showMenuPanel(panelMain));
+});
+
+settingGlow.addEventListener('input', saveSettings);
+settingMotes.addEventListener('change', saveSettings);
+settingReduced.addEventListener('change', saveSettings);
+
 btnPause.addEventListener('click', () => game.togglePause());
 btnResume.addEventListener('click', () => game.togglePause());
 btnRestart.addEventListener('click', () => game.restartLevel());

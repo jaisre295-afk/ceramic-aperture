@@ -26,17 +26,119 @@
         </div>
       </header>
 
-      <div class="overlay" id="overlay-title">
-        <div class="ceramic-plaque">
-          <div class="aperture-emblem" aria-hidden="true">
-            <span class="emblem-ring emblem-outer"></span>
-            <span class="emblem-ring emblem-inner"></span>
-            <span class="emblem-core"></span>
+      <div class="overlay overlay-menu" id="overlay-title">
+        <div class="menu-motes" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="menu-aura" aria-hidden="true"></div>
+
+        <!-- Main Menu Panel -->
+        <div class="ceramic-plaque menu-plaque" id="panel-main">
+          <div class="corner-ornament corner-tl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-tr" aria-hidden="true"></div>
+          <div class="corner-ornament corner-bl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-br" aria-hidden="true"></div>
+
+          <div class="golden-iris" aria-hidden="true">
+            <svg viewBox="0 0 180 180" class="iris-svg" fill="none">
+              <defs>
+                <radialGradient id="irisCoreGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#fff4d1" />
+                  <stop offset="45%" stop-color="#f7b552" />
+                  <stop offset="100%" stop-color="#8c4813" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="goldRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ffe7ad" />
+                  <stop offset="50%" stop-color="#d99438" />
+                  <stop offset="100%" stop-color="#8f4b14" />
+                </linearGradient>
+              </defs>
+              <circle cx="90" cy="90" r="82" stroke="url(#goldRing)" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.7" class="iris-spin-slow" />
+              <circle cx="90" cy="90" r="70" stroke="url(#goldRing)" stroke-width="2.5" opacity="0.9" />
+              <g class="iris-spin-reverse" opacity="0.88">
+                <path d="M90 24 L98 46 L90 54 L82 46 Z" fill="url(#goldRing)" />
+                <path d="M90 156 L98 134 L90 126 L82 134 Z" fill="url(#goldRing)" />
+                <path d="M24 90 L46 82 L54 90 L46 98 Z" fill="url(#goldRing)" />
+                <path d="M156 90 L134 82 L126 90 L134 98 Z" fill="url(#goldRing)" />
+                <path d="M43 43 L62 54 L62 62 L54 62 Z" fill="#a8d3d4" opacity="0.85" />
+                <path d="M137 43 L118 54 L118 62 L126 62 Z" fill="#a8d3d4" opacity="0.85" />
+                <path d="M43 137 L62 126 L62 118 L54 118 Z" fill="#a8d3d4" opacity="0.85" />
+                <path d="M137 137 L118 126 L118 118 L126 118 Z" fill="#a8d3d4" opacity="0.85" />
+              </g>
+              <circle cx="90" cy="90" r="46" stroke="#a8d3d4" stroke-width="1.8" stroke-dasharray="14 10" opacity="0.72" class="iris-spin-slow" />
+              <circle cx="90" cy="90" r="34" fill="#06161b" stroke="url(#goldRing)" stroke-width="2.2" />
+              <circle cx="90" cy="90" r="24" fill="url(#irisCoreGlow)" class="iris-pulse" />
+              <circle cx="90" cy="90" r="8" fill="#fff6d6" />
+            </svg>
           </div>
-          <h1 class="title">Ceramic Aperture</h1>
-          <p class="subtitle">An ancient temple of deep teal glaze and warm amber light.</p>
-          <button type="button" class="btn-amber" id="btn-start">Enter the Temple</button>
-          <p class="controls-note">A/D or Arrows to move · Space/W/Up to jump · Push ceramic blocks onto glowing plates</p>
+
+          <p class="menu-eyebrow">Ancient Kiln Sanctuary</p>
+          <h1 class="title menu-title">Ceramic Aperture</h1>
+          <div class="title-divider" aria-hidden="true">
+            <span></span><i></i><span></span>
+          </div>
+          <p class="subtitle">Step through the golden iris into chambers of deep teal glaze and warm amber light.</p>
+
+          <nav class="menu-nav" aria-label="Main Menu">
+            <button type="button" class="btn-amber menu-btn" id="btn-start">Play</button>
+            <button type="button" class="btn-teal menu-btn" id="btn-levels">Level Selection</button>
+            <button type="button" class="btn-teal menu-btn" id="btn-settings">Settings</button>
+            <button type="button" class="btn-ghost menu-btn" id="btn-exit">Exit</button>
+          </nav>
+          <p class="controls-note">A/D or Arrows to move · Space/W/Up to jump · Push blocks onto glowing plates</p>
+        </div>
+
+        <!-- Level Selection Panel -->
+        <div class="ceramic-plaque menu-subpanel hidden" id="panel-levels">
+          <div class="corner-ornament corner-tl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-tr" aria-hidden="true"></div>
+          <div class="corner-ornament corner-bl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-br" aria-hidden="true"></div>
+          <h2 class="overlay-heading">Select Chamber</h2>
+          <p class="subtitle">Choose an ancient sanctuary to enter.</p>
+          <div class="level-grid" id="level-grid"></div>
+          <div class="btn-row">
+            <button type="button" class="btn-teal" data-back-menu>Back</button>
+          </div>
+        </div>
+
+        <!-- Settings Panel -->
+        <div class="ceramic-plaque menu-subpanel hidden" id="panel-settings">
+          <div class="corner-ornament corner-tl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-tr" aria-hidden="true"></div>
+          <div class="corner-ornament corner-bl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-br" aria-hidden="true"></div>
+          <h2 class="overlay-heading">Temple Settings</h2>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Magical Aura Glow</span>
+              <input type="range" id="setting-glow" min="0" max="100" value="80" />
+            </label>
+            <label class="setting-row">
+              <span>Menu Motes</span>
+              <input type="checkbox" id="setting-motes" checked />
+            </label>
+            <label class="setting-row">
+              <span>Reduced Motion</span>
+              <input type="checkbox" id="setting-reduced" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn-amber" data-back-menu>Save &amp; Back</button>
+          </div>
+        </div>
+
+        <!-- Exit Farewell Panel -->
+        <div class="ceramic-plaque menu-subpanel hidden" id="panel-exit">
+          <div class="corner-ornament corner-tl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-tr" aria-hidden="true"></div>
+          <div class="corner-ornament corner-bl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-br" aria-hidden="true"></div>
+          <h2 class="overlay-heading">Until Next Time</h2>
+          <p class="subtitle">The golden iris dims gently. You may close this browser tab or return to the atrium.</p>
+          <div class="btn-row">
+            <button type="button" class="btn-amber" data-back-menu>Return to Menu</button>
+          </div>
         </div>
       </div>
 
