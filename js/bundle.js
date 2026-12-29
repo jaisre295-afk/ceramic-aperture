@@ -1174,11 +1174,15 @@ class EnemySystem {
 
     for (const enemy of enemies) {
       if (enemy.defeated) continue;
+      if (enemy.frozenTimer > 0) {
+        enemy.frozenTimer = Math.max(0, enemy.frozenTimer - dt);
+        continue;
+      }
       const behavior = this.behaviors.get(enemy.type);
       if (behavior) {
         behavior(enemy, dt, level, player);
       }
-      if (onPlayerHit && aabbOverlap(player, enemy)) {
+      if (!player.shadowInvuln && onPlayerHit && aabbOverlap(player, enemy)) {
         onPlayerHit(enemy);
       }
     }
@@ -1351,6 +1355,11 @@ class BossSystem {
       boss.hurtTimer = Math.max(0, boss.hurtTimer - dt);
     }
 
+    if (boss.frozenTimer > 0) {
+      boss.frozenTimer = Math.max(0, boss.frozenTimer - dt);
+      return;
+    }
+
     if (boss.defeated) {
       if (boss.defeatTimer > 0) {
         boss.defeatTimer = Math.max(0, boss.defeatTimer - dt);
@@ -1455,7 +1464,7 @@ class BossSystem {
       player.vy = -530;
       const killed = this.damageEntity(boss, 25);
       if (onBossHit) onBossHit(boss, killed);
-    } else if (onPlayerHit && boss.hurtTimer <= 0) {
+    } else if (!player.shadowInvuln && onPlayerHit && boss.hurtTimer <= 0) {
       onPlayerHit(boss);
     }
   }
@@ -1653,6 +1662,8 @@ const SKINS = [
   {
     id: 'ceramic',
     name: 'Ceramic',
+    powerName: 'Porcelain Pulse',
+    powerCooldown: 3.0,
     cost: 0,
     headTop: '#fffdf7',
     headMid: '#f2ead9',
@@ -1669,6 +1680,8 @@ const SKINS = [
   {
     id: 'fire',
     name: 'Fire',
+    powerName: 'Ember Flare',
+    powerCooldown: 2.5,
     cost: 2,
     headTop: '#ffe8cc',
     headMid: '#f79d42',
@@ -1685,6 +1698,8 @@ const SKINS = [
   {
     id: 'ice',
     name: 'Ice',
+    powerName: 'Frost Veil',
+    powerCooldown: 4.5,
     cost: 4,
     headTop: '#f2fcff',
     headMid: '#bce8f5',
@@ -1701,6 +1716,8 @@ const SKINS = [
   {
     id: 'thunder',
     name: 'Thunder',
+    powerName: 'Storm Arc',
+    powerCooldown: 3.0,
     cost: 6,
     headTop: '#fffbe0',
     headMid: '#f7db4f',
@@ -1717,6 +1734,8 @@ const SKINS = [
   {
     id: 'shadow',
     name: 'Shadow',
+    powerName: 'Umbral Dash',
+    powerCooldown: 3.5,
     cost: 8,
     headTop: '#564d6e',
     headMid: '#2d2640',
@@ -1733,6 +1752,8 @@ const SKINS = [
   {
     id: 'nature',
     name: 'Nature',
+    powerName: 'Verdant Bloom',
+    powerCooldown: 4.0,
     cost: 10,
     headTop: '#efffdf',
     headMid: '#8fd182',
@@ -1802,6 +1823,186 @@ class SkinManager {
     this.selectedId = id;
     this.save();
     return true;
+  }
+}
+
+
+  // --- powers.js ---
+/**
+ * Special powers system for the 6 elemental character skins:
+ *  - ceramic: Porcelain Pulse (shockwave stun + boss damage)
+ *  - fire:    Ember Flare (fireball projectile)
+ *  - ice:     Frost Veil (temporary enemy & boss freeze)
+ *  - thunder: Storm Arc (lightning strike on nearest foe)
+ *  - shadow:  Umbral Dash (shadow cloak invulnerability + dash)
+ *  - nature:  Verdant Bloom (petal aura stun + speed boost)
+ */
+class PowerSystem {
+  constructor() {
+    this.cooldown = 0;
+    this.maxCooldown = 3.0;
+    this.effects = [];
+    this.projectiles = [];
+    this.shadowTimer = 0;
+    this.natureTimer = 0;
+  }
+
+  reset() {
+    this.cooldown = 0;
+    this.effects = [];
+    this.projectiles = [];
+    this.shadowTimer = 0;
+    this.natureTimer = 0;
+  }
+
+  trigger(skin, player, level, bossSystem, { onBurst } = {}) {
+    if (this.cooldown > 0) return false;
+
+    this.maxCooldown = skin.powerCooldown || 3.0;
+    this.cooldown = this.maxCooldown;
+
+    const cx = player.x + player.w / 2;
+    const cy = player.y + player.h / 2;
+    const targets = [
+      ...(level.enemies || []).filter((e) => !e.defeated),
+      ...(bossSystem.miniBosses || []).filter((m) => !m.defeated),
+      ...(bossSystem.activeBoss && !bossSystem.activeBoss.defeated ? [bossSystem.activeBoss] : []),
+    ];
+
+    if (skin.id === 'fire') {
+      this.projectiles.push({
+        x: cx + player.facing * 14,
+        y: cy - 4,
+        vx: player.facing * 520,
+        vy: 0,
+        r: 11,
+        life: 1.4,
+        color: '#ff6d2e',
+      });
+      if (onBurst) onBurst(cx + player.facing * 16, cy, 10, '#ff9f43', 140);
+    } else if (skin.id === 'ice') {
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 16, maxR: 260, life: 0.55, maxLife: 0.55, color: '#7ee8ff' });
+      for (const t of targets) {
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 290) {
+          t.frozenTimer = 3.2;
+        }
+      }
+      if (onBurst) onBurst(cx, cy, 18, '#bceeff', 170);
+    } else if (skin.id === 'thunder') {
+      let nearest = null;
+      let best = 380;
+      for (const t of targets) {
+        const d = Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy);
+        if (d < best) {
+          best = d;
+          nearest = t;
+        }
+      }
+      const tx = nearest ? nearest.x + nearest.w / 2 : cx + player.facing * 180;
+      const ty = nearest ? nearest.y + nearest.h / 2 : cy - 20;
+      this.effects.push({ type: 'lightning', x1: cx, y1: cy - 10, x2: tx, y2: ty, life: 0.28, maxLife: 0.28, color: '#ffe66d' });
+      if (nearest) {
+        if (nearest.maxHp !== undefined) {
+          bossSystem.damageEntity(nearest, 30);
+        } else {
+          nearest.defeated = true;
+        }
+        if (onBurst) onBurst(tx, ty, 16, '#ffe66d', 190);
+      }
+    } else if (skin.id === 'shadow') {
+      this.shadowTimer = 1.6;
+      player.vx = player.facing * 520;
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 12, maxR: 90, life: 0.35, maxLife: 0.35, color: '#a478e8' });
+      if (onBurst) onBurst(cx, cy, 14, '#a478e8', 150);
+    } else if (skin.id === 'nature') {
+      this.natureTimer = 2.4;
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 180, life: 0.5, maxLife: 0.5, color: '#6ee787' });
+      for (const t of targets) {
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 190) {
+          t.frozenTimer = 2.0;
+        }
+      }
+      if (onBurst) onBurst(cx, cy, 16, '#8fd182', 140);
+    } else {
+      // Ceramic â€” Porcelain Pulse
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 170, life: 0.45, maxLife: 0.45, color: '#ffe3a3' });
+      for (const t of targets) {
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 185) {
+          if (t.maxHp !== undefined) {
+            bossSystem.damageEntity(t, 25);
+          } else {
+            t.frozenTimer = 2.0;
+          }
+        }
+      }
+      if (onBurst) onBurst(cx, cy, 14, '#ffe3a3', 150);
+    }
+
+    return true;
+  }
+
+  update(dt, player, level, bossSystem, { onBurst } = {}) {
+    if (this.cooldown > 0) {
+      this.cooldown = Math.max(0, this.cooldown - dt);
+    }
+    if (this.shadowTimer > 0) {
+      this.shadowTimer = Math.max(0, this.shadowTimer - dt);
+    }
+    if (this.natureTimer > 0) {
+      this.natureTimer = Math.max(0, this.natureTimer - dt);
+    }
+
+    player.shadowInvuln = this.shadowTimer > 0;
+
+    // Update active visual effects
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const fx = this.effects[i];
+      fx.life -= dt;
+      if (fx.type === 'ring') {
+        const progress = 1 - Math.max(0, fx.life / fx.maxLife);
+        fx.r = 14 + (fx.maxR - 14) * progress;
+      }
+      if (fx.life <= 0) {
+        this.effects.splice(i, 1);
+      }
+    }
+
+    // Update fireballs & hit enemies/bosses
+    const targets = [
+      ...(level.enemies || []).filter((e) => !e.defeated),
+      ...(bossSystem.miniBosses || []).filter((m) => !m.defeated),
+      ...(bossSystem.activeBoss && !bossSystem.activeBoss.defeated ? [bossSystem.activeBoss] : []),
+    ];
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+
+      let hit = false;
+      for (const t of targets) {
+        if (
+          p.x + p.r > t.x &&
+          p.x - p.r < t.x + t.w &&
+          p.y + p.r > t.y &&
+          p.y - p.r < t.y + t.h
+        ) {
+          if (t.maxHp !== undefined) {
+            bossSystem.damageEntity(t, 35);
+          } else {
+            t.defeated = true;
+          }
+          if (onBurst) onBurst(p.x, p.y, 16, '#ff9f43', 180);
+          hit = true;
+          break;
+        }
+      }
+
+      if (hit || p.life <= 0 || p.x < 0 || p.x > 1280) {
+        this.projectiles.splice(i, 1);
+      }
+    }
   }
 }
 
@@ -1877,6 +2078,7 @@ class Renderer {
     }
     this._drawBoss(ctx, state.boss, t);
     this._drawBossProjectiles(ctx, state.bossProjectiles, t);
+    this._drawPowerEffects(ctx, state.powerEffects, state.powerProjectiles);
     this._drawPlayer(ctx, state.player, t, state.skin);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
@@ -2103,7 +2305,7 @@ class Renderer {
       ctx.fill();
 
       // Ceramic lantern housing
-      ctx.fillStyle = sk.feet;
+      ctx.fillStyle = PALETTE.terracottaDark;
       ctx.beginPath();
       ctx.moveTo(lx - 14, ly - 12);
       ctx.lineTo(lx + 14, ly - 12);
@@ -2505,7 +2707,7 @@ class Renderer {
       const y = plate.y + depress;
 
       // Base socket
-      ctx.fillStyle = sk.feet;
+      ctx.fillStyle = PALETTE.terracottaDark;
       ctx.fillRect(plate.x - 4, plate.y + plate.h - 4, plate.w + 8, 6);
 
       // Glow when active
@@ -2874,6 +3076,45 @@ class Renderer {
     ctx.restore();
   }
 
+  _drawPowerEffects(ctx, effects, projectiles) {
+    for (const fx of effects || []) {
+      const alpha = Math.max(0, fx.life / fx.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (fx.type === 'ring') {
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.type === 'lightning') {
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(fx.x1, fx.y1);
+        const midX = (fx.x1 + fx.x2) / 2 + (Math.random() - 0.5) * 24;
+        const midY = (fx.y1 + fx.y2) / 2 - 18;
+        ctx.lineTo(midX, midY);
+        ctx.lineTo(fx.x2, fx.y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const p of projectiles || []) {
+      ctx.save();
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r * 2.3);
+      g.addColorStop(0, '#fff7dc');
+      g.addColorStop(0.5, p.color || '#ff6d2e');
+      g.addColorStop(1, 'rgba(255, 100, 30, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   _drawPlayer(ctx, p, t, skin = null) {
     const sk = skin || {
       headTop: '#fffdf7',
@@ -2919,6 +3160,9 @@ class Renderer {
     ctx.save();
     ctx.translate(cx, p.y + p.h);
     ctx.scale(scaleX, scaleY);
+    if (p.shadowInvuln) {
+      ctx.globalAlpha = 0.55;
+    }
 
     // Grounded soft shadow
     ctx.fillStyle = 'rgba(4, 14, 18, 0.36)';
@@ -3185,6 +3429,7 @@ class Renderer {
 
 
 
+
 /**
  * Main game controller orchestrating state, chambers, physics, player,
  * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
@@ -3199,6 +3444,7 @@ class Game {
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
     this.skins = new SkinManager();
+    this.powers = new PowerSystem();
     this.enemies = new EnemySystem();
     this.bosses = new BossSystem();
     this.interactions = new InteractionSystem();
@@ -3321,12 +3567,27 @@ class Game {
 
     this.state.setChamber(chamber);
     this.bosses.load(chamber.boss, chamber.miniBosses);
+    this.powers.reset();
     this._seedAmbientMotes();
     this._emitHud();
   }
 
   _emitHud() {
-    this.onHudUpdate(this.state.getHudSnapshot());
+    const skin = this.skins.getActiveSkin();
+    this.onHudUpdate({
+      ...this.state.getHudSnapshot(),
+      powerName: skin.powerName,
+      powerCooldown: this.powers.cooldown,
+    });
+  }
+
+  triggerPower() {
+    if (this.state.mode !== 'playing') return;
+    const skin = this.skins.getActiveSkin();
+    const onBurst = (x, y, count, color, speed) => this._spawnBurst(x, y, count, color, speed);
+    if (this.powers.trigger(skin, this.state.player, this.state.level, this.bosses, { onBurst })) {
+      this._emitHud();
+    }
   }
 
   _loop(timestamp) {
@@ -3360,6 +3621,8 @@ class Game {
       boss: this.bosses.activeBoss,
       miniBosses: this.bosses.miniBosses,
       bossProjectiles: this.bosses.projectiles,
+      powerEffects: this.powers.effects,
+      powerProjectiles: this.powers.projectiles,
       camera: this.state.camera,
       fadeAlpha: this.fadeAlpha,
     });
@@ -3378,6 +3641,16 @@ class Game {
 
     this.state.time += dt;
     this.input.update(dt);
+
+    // Special skin power trigger (F) & update
+    if (this.input.wasPressed('KeyF')) {
+      this.triggerPower();
+    }
+    const prevCd = this.powers.cooldown;
+    this.powers.update(dt, player, level, this.bosses, { onBurst });
+    if (prevCd > 0) {
+      this._emitHud();
+    }
 
     // Core platform, hazard, movement & physics
     stepPlatforms(level.platforms, this.state.time, Boolean(level.resonanceUnlocked));
@@ -3526,6 +3799,7 @@ const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
 const hudRoom = document.getElementById('hud-room');
 const hudShards = document.getElementById('hud-shards');
+const hudPower = document.getElementById('hud-power');
 
 const overlayTitle = document.getElementById('overlay-title');
 const overlayPause = document.getElementById('overlay-pause');
@@ -3613,9 +3887,14 @@ function syncOverlay(mode) {
 const game = new Game({
   renderer,
   input,
-  onHudUpdate: ({ roomName, shardsCollected, shardsTotal }) => {
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, powerName, powerCooldown }) => {
     hudRoom.textContent = roomName;
     hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
+    if (hudPower && powerName) {
+      const ready = !powerCooldown || powerCooldown <= 0.05;
+      hudPower.textContent = ready ? `${powerName} [F]` : `${powerName} (${powerCooldown.toFixed(1)}s)`;
+      hudPower.classList.toggle('cooldown', !ready);
+    }
   },
   onModeChange: syncOverlay,
 });
@@ -3698,6 +3977,7 @@ function buildSkinGrid() {
         game.skins.unlock(skin.id);
       }
       game.skins.select(skin.id);
+      game._emitHud();
       buildSkinGrid();
     });
     skinGrid.appendChild(card);
@@ -3722,6 +4002,7 @@ settingMotes.addEventListener('change', saveSettings);
 settingReduced.addEventListener('change', saveSettings);
 
 btnPause.addEventListener('click', () => game.togglePause());
+hudPower.addEventListener('click', () => game.triggerPower());
 btnResume.addEventListener('click', () => game.togglePause());
 btnRestart.addEventListener('click', () => game.restartLevel());
 btnReplay.addEventListener('click', () => game.startGame());

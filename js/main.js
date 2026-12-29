@@ -10,6 +10,7 @@ const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
 const hudRoom = document.getElementById('hud-room');
 const hudShards = document.getElementById('hud-shards');
+const hudPower = document.getElementById('hud-power');
 
 const overlayTitle = document.getElementById('overlay-title');
 const overlayPause = document.getElementById('overlay-pause');
@@ -97,9 +98,14 @@ function syncOverlay(mode) {
 const game = new Game({
   renderer,
   input,
-  onHudUpdate: ({ roomName, shardsCollected, shardsTotal }) => {
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, powerName, powerCooldown }) => {
     hudRoom.textContent = roomName;
     hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
+    if (hudPower && powerName) {
+      const ready = !powerCooldown || powerCooldown <= 0.05;
+      hudPower.textContent = ready ? `${powerName} [F]` : `${powerName} (${powerCooldown.toFixed(1)}s)`;
+      hudPower.classList.toggle('cooldown', !ready);
+    }
   },
   onModeChange: syncOverlay,
 });
@@ -182,6 +188,7 @@ function buildSkinGrid() {
         game.skins.unlock(skin.id);
       }
       game.skins.select(skin.id);
+      game._emitHud();
       buildSkinGrid();
     });
     skinGrid.appendChild(card);
@@ -206,6 +213,7 @@ settingMotes.addEventListener('change', saveSettings);
 settingReduced.addEventListener('change', saveSettings);
 
 btnPause.addEventListener('click', () => game.togglePause());
+hudPower.addEventListener('click', () => game.triggerPower());
 btnResume.addEventListener('click', () => game.togglePause());
 btnRestart.addEventListener('click', () => game.restartLevel());
 btnReplay.addEventListener('click', () => game.startGame());

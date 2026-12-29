@@ -726,3 +726,25 @@ body.reduced-motion .iris-pulse {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* === HUD Power Badge === */
+.hud-power-btn {
+  pointer-events: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 181, 82, 0.45);
+  background: rgba(11, 34, 40, 0.85);
+  color: var(--amber-glow);
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.hud-power-btn.cooldown {
+  opacity: 0.58;
+  border-color: rgba(168, 211, 212, 0.3);
+  color: var(--ivory-muted);
+}

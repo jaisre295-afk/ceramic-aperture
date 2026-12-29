@@ -41,11 +41,15 @@ export class EnemySystem {
 
     for (const enemy of enemies) {
       if (enemy.defeated) continue;
+      if (enemy.frozenTimer > 0) {
+        enemy.frozenTimer = Math.max(0, enemy.frozenTimer - dt);
+        continue;
+      }
       const behavior = this.behaviors.get(enemy.type);
       if (behavior) {
         behavior(enemy, dt, level, player);
       }
-      if (onPlayerHit && aabbOverlap(player, enemy)) {
+      if (!player.shadowInvuln && onPlayerHit && aabbOverlap(player, enemy)) {
         onPlayerHit(enemy);
       }
     }

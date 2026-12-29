@@ -3,6 +3,7 @@ import { GameState } from './gameState.js';
 import { ChamberManager } from './chambers.js';
 import { ProgressionSystem } from './progression.js';
 import { SkinManager } from './skins.js';
+import { PowerSystem } from './powers.js';
 import { EnemySystem } from './enemies.js';
 import { BossSystem } from './bosses.js';
 import { InteractionSystem } from './interactions.js';
@@ -26,6 +27,7 @@ export class Game {
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
     this.skins = new SkinManager();
+    this.powers = new PowerSystem();
     this.enemies = new EnemySystem();
     this.bosses = new BossSystem();
     this.interactions = new InteractionSystem();
@@ -148,12 +150,27 @@ export class Game {
 
     this.state.setChamber(chamber);
     this.bosses.load(chamber.boss, chamber.miniBosses);
+    this.powers.reset();
     this._seedAmbientMotes();
     this._emitHud();
   }
 
   _emitHud() {
-    this.onHudUpdate(this.state.getHudSnapshot());
+    const skin = this.skins.getActiveSkin();
+    this.onHudUpdate({
+      ...this.state.getHudSnapshot(),
+      powerName: skin.powerName,
+      powerCooldown: this.powers.cooldown,
+    });
+  }
+
+  triggerPower() {
+    if (this.state.mode !== 'playing') return;
+    const skin = this.skins.getActiveSkin();
+    const onBurst = (x, y, count, color, speed) => this._spawnBurst(x, y, count, color, speed);
+    if (this.powers.trigger(skin, this.state.player, this.state.level, this.bosses, { onBurst })) {
+      this._emitHud();
+    }
   }
 
   _loop(timestamp) {
@@ -187,6 +204,8 @@ export class Game {
       boss: this.bosses.activeBoss,
       miniBosses: this.bosses.miniBosses,
       bossProjectiles: this.bosses.projectiles,
+      powerEffects: this.powers.effects,
+      powerProjectiles: this.powers.projectiles,
       camera: this.state.camera,
       fadeAlpha: this.fadeAlpha,
     });
@@ -205,6 +224,16 @@ export class Game {
 
     this.state.time += dt;
     this.input.update(dt);
+
+    // Special skin power trigger (F) & update
+    if (this.input.wasPressed('KeyF')) {
+      this.triggerPower();
+    }
+    const prevCd = this.powers.cooldown;
+    this.powers.update(dt, player, level, this.bosses, { onBurst });
+    if (prevCd > 0) {
+      this._emitHud();
+    }
 
     // Core platform, hazard, movement & physics
     stepPlatforms(level.platforms, this.state.time, Boolean(level.resonanceUnlocked));

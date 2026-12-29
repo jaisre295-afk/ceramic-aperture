@@ -8,6 +8,8 @@ export const SKINS = [
   {
     id: 'ceramic',
     name: 'Ceramic',
+    powerName: 'Porcelain Pulse',
+    powerCooldown: 3.0,
     cost: 0,
     headTop: '#fffdf7',
     headMid: '#f2ead9',
@@ -24,6 +26,8 @@ export const SKINS = [
   {
     id: 'fire',
     name: 'Fire',
+    powerName: 'Ember Flare',
+    powerCooldown: 2.5,
     cost: 2,
     headTop: '#ffe8cc',
     headMid: '#f79d42',
@@ -40,6 +44,8 @@ export const SKINS = [
   {
     id: 'ice',
     name: 'Ice',
+    powerName: 'Frost Veil',
+    powerCooldown: 4.5,
     cost: 4,
     headTop: '#f2fcff',
     headMid: '#bce8f5',
@@ -56,6 +62,8 @@ export const SKINS = [
   {
     id: 'thunder',
     name: 'Thunder',
+    powerName: 'Storm Arc',
+    powerCooldown: 3.0,
     cost: 6,
     headTop: '#fffbe0',
     headMid: '#f7db4f',
@@ -72,6 +80,8 @@ export const SKINS = [
   {
     id: 'shadow',
     name: 'Shadow',
+    powerName: 'Umbral Dash',
+    powerCooldown: 3.5,
     cost: 8,
     headTop: '#564d6e',
     headMid: '#2d2640',
@@ -88,6 +98,8 @@ export const SKINS = [
   {
     id: 'nature',
     name: 'Nature',
+    powerName: 'Verdant Bloom',
+    powerCooldown: 4.0,
     cost: 10,
     headTop: '#efffdf',
     headMid: '#8fd182',

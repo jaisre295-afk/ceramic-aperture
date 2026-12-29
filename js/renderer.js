@@ -69,6 +69,7 @@ export class Renderer {
     }
     this._drawBoss(ctx, state.boss, t);
     this._drawBossProjectiles(ctx, state.bossProjectiles, t);
+    this._drawPowerEffects(ctx, state.powerEffects, state.powerProjectiles);
     this._drawPlayer(ctx, state.player, t, state.skin);
     this._drawParticles(ctx, state.particles);
     ctx.restore();
@@ -295,7 +296,7 @@ export class Renderer {
       ctx.fill();
 
       // Ceramic lantern housing
-      ctx.fillStyle = sk.feet;
+      ctx.fillStyle = PALETTE.terracottaDark;
       ctx.beginPath();
       ctx.moveTo(lx - 14, ly - 12);
       ctx.lineTo(lx + 14, ly - 12);
@@ -697,7 +698,7 @@ export class Renderer {
       const y = plate.y + depress;
 
       // Base socket
-      ctx.fillStyle = sk.feet;
+      ctx.fillStyle = PALETTE.terracottaDark;
       ctx.fillRect(plate.x - 4, plate.y + plate.h - 4, plate.w + 8, 6);
 
       // Glow when active
@@ -1066,6 +1067,45 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawPowerEffects(ctx, effects, projectiles) {
+    for (const fx of effects || []) {
+      const alpha = Math.max(0, fx.life / fx.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (fx.type === 'ring') {
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.type === 'lightning') {
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(fx.x1, fx.y1);
+        const midX = (fx.x1 + fx.x2) / 2 + (Math.random() - 0.5) * 24;
+        const midY = (fx.y1 + fx.y2) / 2 - 18;
+        ctx.lineTo(midX, midY);
+        ctx.lineTo(fx.x2, fx.y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const p of projectiles || []) {
+      ctx.save();
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r * 2.3);
+      g.addColorStop(0, '#fff7dc');
+      g.addColorStop(0.5, p.color || '#ff6d2e');
+      g.addColorStop(1, 'rgba(255, 100, 30, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   _drawPlayer(ctx, p, t, skin = null) {
     const sk = skin || {
       headTop: '#fffdf7',
@@ -1111,6 +1151,9 @@ export class Renderer {
     ctx.save();
     ctx.translate(cx, p.y + p.h);
     ctx.scale(scaleX, scaleY);
+    if (p.shadowInvuln) {
+      ctx.globalAlpha = 0.55;
+    }
 
     // Grounded soft shadow
     ctx.fillStyle = 'rgba(4, 14, 18, 0.36)';

@@ -163,6 +163,11 @@ export class BossSystem {
       boss.hurtTimer = Math.max(0, boss.hurtTimer - dt);
     }
 
+    if (boss.frozenTimer > 0) {
+      boss.frozenTimer = Math.max(0, boss.frozenTimer - dt);
+      return;
+    }
+
     if (boss.defeated) {
       if (boss.defeatTimer > 0) {
         boss.defeatTimer = Math.max(0, boss.defeatTimer - dt);
@@ -267,7 +272,7 @@ export class BossSystem {
       player.vy = -530;
       const killed = this.damageEntity(boss, 25);
       if (onBossHit) onBossHit(boss, killed);
-    } else if (onPlayerHit && boss.hurtTimer <= 0) {
+    } else if (!player.shadowInvuln && onPlayerHit && boss.hurtTimer <= 0) {
       onPlayerHit(boss);
     }
   }
