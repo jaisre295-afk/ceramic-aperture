@@ -29,7 +29,7 @@ export function isPortalUnlocked(level, boss = null) {
 /**
  * Update pressure plates against player and pushable blocks.
  */
-export function updatePlates(level, player, dt, { onBurst } = {}) {
+export function updatePlates(level, player, dt, { onBurst, onPlatePress } = {}) {
   for (const plate of level.plates) {
     const zone = {
       x: plate.x,
@@ -45,8 +45,9 @@ export function updatePlates(level, player, dt, { onBurst } = {}) {
     const target = plate.pressed ? 1 : 0;
     plate.pressAmount += (target - plate.pressAmount) * Math.min(1, dt * 10);
 
-    if (plate.pressed && !wasPressed && onBurst) {
-      onBurst(plate.x + plate.w / 2, plate.y, 12, PALETTE.amber, 130);
+    if (plate.pressed && !wasPressed) {
+      if (onBurst) onBurst(plate.x + plate.w / 2, plate.y, 12, PALETTE.amber, 130);
+      if (onPlatePress) onPlatePress(plate);
     }
   }
 }

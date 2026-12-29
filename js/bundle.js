@@ -1021,13 +1021,16 @@ function createPlayer(spawn) {
     animTime: 0,
     blinkTimer: 2.8,
     isBlinking: false,
+    hp: 3,
+    maxHp: 3,
+    hurtTimer: 0,
   };
 }
 
 /**
  * Update player movement, jump buffering, coyote time, physics, and squash/stretch.
  */
-function updatePlayer(player, level, input, dt, { onBurst } = {}) {
+function updatePlayer(player, level, input, dt, { onBurst, onJump, onLand } = {}) {
   const axis = input.getMoveAxis();
 
   if (axis !== 0) {
@@ -1062,6 +1065,7 @@ function updatePlayer(player, level, input, dt, { onBurst } = {}) {
     if (onBurst) {
       onBurst(player.x + player.w / 2, player.y + player.h, 7, PALETTE.ivoryShade, 90);
     }
+    if (onJump) onJump();
   }
 
   // Variable jump height when releasing jump early
@@ -1110,6 +1114,11 @@ function updatePlayer(player, level, input, dt, { onBurst } = {}) {
     if (onBurst) {
       onBurst(player.x + player.w / 2, player.y + player.h, 5, PALETTE.ivoryShade, 70);
     }
+    if (onLand) onLand();
+  }
+
+  if (player.hurtTimer > 0) {
+    player.hurtTimer = Math.max(0, player.hurtTimer - dt);
   }
 
   // Smoothly recover squash-and-stretch to neutral
@@ -1172,7 +1181,7 @@ function isPortalUnlocked(level, boss = null) {
 /**
  * Update pressure plates against player and pushable blocks.
  */
-function updatePlates(level, player, dt, { onBurst } = {}) {
+function updatePlates(level, player, dt, { onBurst, onPlatePress } = {}) {
   for (const plate of level.plates) {
     const zone = {
       x: plate.x,
@@ -1188,8 +1197,9 @@ function updatePlates(level, player, dt, { onBurst } = {}) {
     const target = plate.pressed ? 1 : 0;
     plate.pressAmount += (target - plate.pressAmount) * Math.min(1, dt * 10);
 
-    if (plate.pressed && !wasPressed && onBurst) {
-      onBurst(plate.x + plate.w / 2, plate.y, 12, PALETTE.amber, 130);
+    if (plate.pressed && !wasPressed) {
+      if (onBurst) onBurst(plate.x + plate.w / 2, plate.y, 12, PALETTE.amber, 130);
+      if (onPlatePress) onPlatePress(plate);
     }
   }
 }
@@ -2076,18 +2086,12 @@ class SkinManager {
 
   // --- powers.js ---
 /**
- * Special powers system for the 6 elemental character skins:
- *  - ceramic: Porcelain Pulse (shockwave stun + boss damage)
- *  - fire:    Ember Flare (fireball projectile)
- *  - ice:     Frost Veil (temporary enemy & boss freeze)
- *  - thunder: Storm Arc (lightning strike on nearest foe)
- *  - shadow:  Umbral Dash (shadow cloak invulnerability + dash)
- *  - nature:  Verdant Bloom (petal aura stun + speed boost)
+ * Special powers system for the 6 elemental character skins.
+ * No cooldown method â€” holding F attacks continuously at a smooth rapid cadence.
  */
 class PowerSystem {
   constructor() {
-    this.cooldown = 0;
-    this.maxCooldown = 3.0;
+    this.fireDelay = 0;
     this.effects = [];
     this.projectiles = [];
     this.shadowTimer = 0;
@@ -2095,7 +2099,7 @@ class PowerSystem {
   }
 
   reset() {
-    this.cooldown = 0;
+    this.fireDelay = 0;
     this.effects = [];
     this.projectiles = [];
     this.shadowTimer = 0;
@@ -2103,10 +2107,9 @@ class PowerSystem {
   }
 
   trigger(skin, player, level, bossSystem, { onBurst } = {}) {
-    if (this.cooldown > 0) return false;
-
-    this.maxCooldown = skin.powerCooldown || 3.0;
-    this.cooldown = this.maxCooldown;
+    // Tiny rapid-fire pacing interval so holding F feels continuous without flooding objects
+    if (this.fireDelay > 0) return false;
+    this.fireDelay = 0.16;
 
     const cx = player.x + player.w / 2;
     const cy = player.y + player.h / 2;
@@ -2120,21 +2123,24 @@ class PowerSystem {
       this.projectiles.push({
         x: cx + player.facing * 14,
         y: cy - 4,
-        vx: player.facing * 520,
+        vx: player.facing * 560,
         vy: 0,
         r: 11,
         life: 1.4,
         color: '#ff6d2e',
       });
-      if (onBurst) onBurst(cx + player.facing * 16, cy, 10, '#ff9f43', 140);
+      if (onBurst) onBurst(cx + player.facing * 16, cy, 6, '#ff9f43', 130);
     } else if (skin.id === 'ice') {
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 16, maxR: 260, life: 0.55, maxLife: 0.55, color: '#7ee8ff' });
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 16, maxR: 250, life: 0.38, maxLife: 0.38, color: '#7ee8ff' });
       for (const t of targets) {
-        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 290) {
-          t.frozenTimer = 3.2;
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 280) {
+          t.frozenTimer = 2.8;
+          if (t.maxHp !== undefined) {
+            bossSystem.damageEntity(t, 12);
+          }
         }
       }
-      if (onBurst) onBurst(cx, cy, 18, '#bceeff', 170);
+      if (onBurst) onBurst(cx, cy, 10, '#bceeff', 150);
     } else if (skin.id === 'thunder') {
       let nearest = null;
       let best = 380;
@@ -2147,50 +2153,57 @@ class PowerSystem {
       }
       const tx = nearest ? nearest.x + nearest.w / 2 : cx + player.facing * 180;
       const ty = nearest ? nearest.y + nearest.h / 2 : cy - 20;
-      this.effects.push({ type: 'lightning', x1: cx, y1: cy - 10, x2: tx, y2: ty, life: 0.28, maxLife: 0.28, color: '#ffe66d' });
+      this.effects.push({ type: 'lightning', x1: cx, y1: cy - 10, x2: tx, y2: ty, life: 0.2, maxLife: 0.2, color: '#ffe66d' });
       if (nearest) {
         if (nearest.maxHp !== undefined) {
-          bossSystem.damageEntity(nearest, 30);
+          bossSystem.damageEntity(nearest, 20);
         } else {
           nearest.defeated = true;
         }
-        if (onBurst) onBurst(tx, ty, 16, '#ffe66d', 190);
+        if (onBurst) onBurst(tx, ty, 10, '#ffe66d', 170);
       }
     } else if (skin.id === 'shadow') {
-      this.shadowTimer = 1.6;
-      player.vx = player.facing * 520;
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 12, maxR: 90, life: 0.35, maxLife: 0.35, color: '#a478e8' });
-      if (onBurst) onBurst(cx, cy, 14, '#a478e8', 150);
-    } else if (skin.id === 'nature') {
-      this.natureTimer = 2.4;
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 180, life: 0.5, maxLife: 0.5, color: '#6ee787' });
+      this.shadowTimer = 0.8;
+      player.vx = player.facing * 480;
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 12, maxR: 86, life: 0.26, maxLife: 0.26, color: '#a478e8' });
       for (const t of targets) {
-        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 190) {
-          t.frozenTimer = 2.0;
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 95) {
+          if (t.maxHp !== undefined) bossSystem.damageEntity(t, 15);
+          else t.defeated = true;
         }
       }
-      if (onBurst) onBurst(cx, cy, 16, '#8fd182', 140);
+      if (onBurst) onBurst(cx, cy, 8, '#a478e8', 140);
+    } else if (skin.id === 'nature') {
+      this.natureTimer = 1.4;
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 180, life: 0.36, maxLife: 0.36, color: '#6ee787' });
+      for (const t of targets) {
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 190) {
+          t.frozenTimer = 1.6;
+          if (t.maxHp !== undefined) bossSystem.damageEntity(t, 12);
+        }
+      }
+      if (onBurst) onBurst(cx, cy, 10, '#8fd182', 130);
     } else {
       // Ceramic â€” Porcelain Pulse
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 170, life: 0.45, maxLife: 0.45, color: '#ffe3a3' });
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 170, life: 0.34, maxLife: 0.34, color: '#ffe3a3' });
       for (const t of targets) {
         if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 185) {
           if (t.maxHp !== undefined) {
-            bossSystem.damageEntity(t, 25);
+            bossSystem.damageEntity(t, 18);
           } else {
-            t.frozenTimer = 2.0;
+            t.frozenTimer = 1.8;
           }
         }
       }
-      if (onBurst) onBurst(cx, cy, 14, '#ffe3a3', 150);
+      if (onBurst) onBurst(cx, cy, 8, '#ffe3a3', 140);
     }
 
     return true;
   }
 
   update(dt, player, level, bossSystem, { onBurst } = {}) {
-    if (this.cooldown > 0) {
-      this.cooldown = Math.max(0, this.cooldown - dt);
+    if (this.fireDelay > 0) {
+      this.fireDelay = Math.max(0, this.fireDelay - dt);
     }
     if (this.shadowTimer > 0) {
       this.shadowTimer = Math.max(0, this.shadowTimer - dt);
@@ -2214,7 +2227,7 @@ class PowerSystem {
       }
     }
 
-    // Update fireballs & hit enemies/bosses
+    // Update projectiles & hit enemies/bosses
     const targets = [
       ...(level.enemies || []).filter((e) => !e.defeated),
       ...(bossSystem.miniBosses || []).filter((m) => !m.defeated),
@@ -2236,11 +2249,11 @@ class PowerSystem {
           p.y - p.r < t.y + t.h
         ) {
           if (t.maxHp !== undefined) {
-            bossSystem.damageEntity(t, 35);
+            bossSystem.damageEntity(t, 28);
           } else {
             t.defeated = true;
           }
-          if (onBurst) onBurst(p.x, p.y, 16, '#ff9f43', 180);
+          if (onBurst) onBurst(p.x, p.y, 12, '#ff9f43', 160);
           hit = true;
           break;
         }
@@ -2335,24 +2348,35 @@ function calculateCoinReward({ stars, shardsCollected, bossDefeated, miniBossesD
 
   // --- audio.js ---
 /**
- * Lightweight Web Audio synthesizer for Ceramic Aperture.
- * Works offline over file:// with zero external audio files and honors
- * user audio preferences (sfxEnabled, volume).
+ * Atmospheric Web Audio engine for Ceramic Aperture.
+ * Generates soft temple drone pads, pentatonic ceramic chimes, and rich
+ * gameplay SFX (movement, collectibles, puzzles, combat, boss battles).
+ * Works 100% offline over file:// with zero external audio files.
  */
 class AudioManager {
   constructor() {
     this.ctx = null;
     this.sfxEnabled = true;
+    this.musicEnabled = true;
     this.volume = 0.7;
+    this.musicTimer = null;
+    this.noteStep = 0;
   }
 
-  configure({ sfxEnabled = true, volume = 0.7 } = {}) {
+  configure({ sfxEnabled = true, musicEnabled = true, volume = 0.7 } = {}) {
     this.sfxEnabled = Boolean(sfxEnabled);
+    this.musicEnabled = Boolean(musicEnabled);
     this.volume = Math.max(0, Math.min(1, Number(volume)));
+    if (!this.musicEnabled || this.volume <= 0) {
+      this.stopMusic();
+    } else if (this.ctx) {
+      this.startMusic();
+    }
   }
 
-  _ensureContext() {
-    if (!this.sfxEnabled || this.volume <= 0) return null;
+  _ensureContext(requireSfx = false) {
+    if (this.volume <= 0) return null;
+    if (requireSfx && !this.sfxEnabled) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
@@ -2364,8 +2388,69 @@ class AudioManager {
     return this.ctx;
   }
 
-  playTone(freq = 440, duration = 0.12, type = 'sine', slideTo = null, gainScale = 0.18) {
-    const ctx = this._ensureContext();
+  unlockAndStartMusic() {
+    const ctx = this._ensureContext(false);
+    if (ctx && this.musicEnabled) {
+      this.startMusic();
+    }
+  }
+
+  startMusic() {
+    if (this.musicTimer || !this.musicEnabled || this.volume <= 0) return;
+    // Serene ancient-temple pentatonic scale (D minor pentatonic)
+    const melody = [293.66, 349.23, 440.0, 523.25, 440.0, 392.0, 349.23, 261.63];
+    const playStep = () => {
+      if (!this.musicEnabled || this.volume <= 0) return;
+      const ctx = this._ensureContext(false);
+      if (!ctx || ctx.state !== 'running') return;
+
+      const now = ctx.currentTime;
+      const freq = melody[this.noteStep % melody.length];
+
+      // Soft ceramic bell chime
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(this.volume * 0.045, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 2.2);
+
+      // Every 4th beat, layer a deep warm temple drone pad
+      if (this.noteStep % 4 === 0) {
+        const pad = ctx.createOscillator();
+        const padGain = ctx.createGain();
+        pad.type = 'triangle';
+        pad.frequency.setValueAtTime(this.noteStep % 8 === 0 ? 146.83 : 130.81, now);
+        padGain.gain.setValueAtTime(0.0005, now);
+        padGain.gain.linearRampToValueAtTime(this.volume * 0.032, now + 0.8);
+        padGain.gain.exponentialRampToValueAtTime(0.0005, now + 4.8);
+        pad.connect(padGain);
+        padGain.connect(ctx.destination);
+        pad.start(now);
+        pad.stop(now + 5.0);
+      }
+
+      this.noteStep += 1;
+    };
+
+    playStep();
+    this.musicTimer = setInterval(playStep, 1650);
+  }
+
+  stopMusic() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  playTone(freq = 440, duration = 0.12, type = 'sine', slideTo = null, gainScale = 0.16) {
+    const ctx = this._ensureContext(true);
     if (!ctx) return;
 
     const now = ctx.currentTime;
@@ -2378,7 +2463,7 @@ class AudioManager {
     }
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(this.volume * gainScale, now + 0.015);
+    gain.gain.linearRampToValueAtTime(this.volume * gainScale, now + 0.014);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
@@ -2387,22 +2472,69 @@ class AudioManager {
     osc.stop(now + duration + 0.02);
   }
 
-  playAttack(skinId) {
-    if (skinId === 'fire') this.playTone(320, 0.14, 'sawtooth', 120, 0.12);
-    else if (skinId === 'ice') this.playTone(680, 0.18, 'triangle', 980, 0.14);
-    else if (skinId === 'thunder') this.playTone(840, 0.11, 'square', 220, 0.08);
-    else if (skinId === 'shadow') this.playTone(220, 0.16, 'sine', 90, 0.16);
-    else if (skinId === 'nature') this.playTone(520, 0.18, 'sine', 740, 0.14);
-    else this.playTone(460, 0.13, 'triangle', 620, 0.13);
+  // Movement SFX
+  playJump() {
+    this.playTone(260, 0.12, 'triangle', 460, 0.11);
   }
 
-  playPickup() {
-    this.playTone(660, 0.11, 'sine', 990, 0.14);
+  playLand() {
+    this.playTone(135, 0.08, 'sine', 72, 0.12);
+  }
+
+  // Attack / elemental power SFX
+  playAttack(skinId) {
+    if (skinId === 'fire') this.playTone(320, 0.12, 'sawtooth', 120, 0.1);
+    else if (skinId === 'ice') this.playTone(680, 0.14, 'triangle', 980, 0.11);
+    else if (skinId === 'thunder') this.playTone(840, 0.09, 'square', 220, 0.07);
+    else if (skinId === 'shadow') this.playTone(220, 0.14, 'sine', 90, 0.13);
+    else if (skinId === 'nature') this.playTone(520, 0.14, 'sine', 740, 0.11);
+    else this.playTone(460, 0.11, 'triangle', 620, 0.11);
+  }
+
+  // Collectible & reward SFX
+  playPickup(kind = 'coin') {
+    if (kind === 'treasure') {
+      this.playTone(587.33, 0.12, 'triangle', 880, 0.15);
+      setTimeout(() => this.playTone(880, 0.18, 'sine', 1174.66, 0.14), 70);
+    } else if (kind === 'relic') {
+      this.playTone(523.25, 0.14, 'sine', 783.99, 0.15);
+    } else {
+      this.playTone(680, 0.1, 'sine', 1020, 0.13);
+    }
+  }
+
+  // Puzzle & checkpoint SFX
+  playPlatePress() {
+    this.playTone(196, 0.16, 'triangle', 293.66, 0.14);
+  }
+
+  playResonance() {
+    this.playTone(440, 0.25, 'sine', 659.25, 0.14);
+    setTimeout(() => this.playTone(659.25, 0.3, 'triangle', 880, 0.12), 110);
+  }
+
+  playCheckpoint() {
+    this.playTone(493.88, 0.16, 'sine', 739.99, 0.13);
+  }
+
+  // Boss & damage SFX
+  playBossHit() {
+    this.playTone(190, 0.12, 'sawtooth', 85, 0.14);
+  }
+
+  playBossDefeat() {
+    this.playTone(220, 0.28, 'sawtooth', 65, 0.16);
+    setTimeout(() => this.playTone(523.25, 0.26, 'triangle', 783.99, 0.15), 140);
+  }
+
+  playPlayerHurt() {
+    this.playTone(180, 0.16, 'square', 75, 0.11);
   }
 
   playClear() {
     this.playTone(523.25, 0.18, 'triangle', 659.25, 0.16);
-    setTimeout(() => this.playTone(783.99, 0.24, 'triangle', 1046.5, 0.16), 110);
+    setTimeout(() => this.playTone(659.25, 0.2, 'triangle', 783.99, 0.15), 100);
+    setTimeout(() => this.playTone(783.99, 0.28, 'triangle', 1046.5, 0.16), 210);
   }
 }
 
@@ -3184,13 +3316,14 @@ class Renderer {
       const sx = s.x;
       const sy = s.y + bob;
 
-      // Halo
-      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
-      g.addColorStop(0, 'rgba(255, 227, 163, 0.55)');
+      // Subtle warm shimmer halo on collectibles
+      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, 32 + Math.sin(t * 4 + s.x) * 4);
+      g.addColorStop(0, 'rgba(255, 232, 178, 0.62)');
+      g.addColorStop(0.5, 'rgba(247, 181, 82, 0.2)');
       g.addColorStop(1, 'rgba(247, 181, 82, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 32 + Math.sin(t * 4 + s.x) * 4, 0, Math.PI * 2);
       ctx.fill();
 
       // Draw by collectible kind: 'coin' | 'relic' | 'treasure' | default shard
@@ -3562,6 +3695,8 @@ class Renderer {
     ctx.scale(scaleX, scaleY);
     if (p.shadowInvuln) {
       ctx.globalAlpha = 0.55;
+    } else if (p.hurtTimer > 0) {
+      ctx.globalAlpha = 0.45 + 0.55 * Math.sin(t * 36);
     }
 
     // Grounded soft shadow
@@ -3931,6 +4066,7 @@ class Game {
   }
 
   startGame() {
+    this.audio.unlockAndStartMusic();
     this.progression.reset();
     this.loadLevel(0);
     this.setMode('playing');
@@ -4014,10 +4150,27 @@ class Game {
     this.onHudUpdate({
       ...this.state.getHudSnapshot(),
       powerName: skin.powerName,
-      powerCooldown: this.powers.cooldown,
       coins: this.progression.coins,
       stars: this.progression.getTotalStars(),
+      hp: this.state.player.hp,
+      maxHp: this.state.player.maxHp,
+      clearedCount: this.progression.clearedChambers.size,
+      totalChambers: this.chambers.count,
     });
+  }
+
+  _damagePlayer() {
+    const p = this.state.player;
+    if (p.shadowInvuln || p.hurtTimer > 0) return;
+    p.hp = Math.max(0, p.hp - 1);
+    p.hurtTimer = 1.05;
+    p.vy = -340;
+    this.audio.playPlayerHurt();
+    this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, 14, PALETTE.terracotta, 160);
+    this._emitHud();
+    if (p.hp <= 0) {
+      this.retryFromCheckpoint();
+    }
   }
 
   triggerPower() {
@@ -4082,27 +4235,25 @@ class Game {
     this.state.time += dt;
     this.input.update(dt);
 
-    // Continuous attack / special skin power while holding F
+    // Continuous attack / special skin power while holding F (no cooldown)
     if (this.input.isHeld('KeyF')) {
       this.triggerPower();
     }
-    const prevCd = this.powers.cooldown;
     this.powers.update(dt, player, level, this.bosses, { onBurst });
-    if (prevCd > 0) {
-      this._emitHud();
-    }
 
     // Core platform, hazard, movement & physics
     stepPlatforms(level.platforms, this.state.time, Boolean(level.resonanceUnlocked));
     stepHazards(level.hazards, this.state.time);
-    updatePlayer(player, level, this.input, dt, { onBurst });
+    updatePlayer(player, level, this.input, dt, {
+      onBurst,
+      onJump: () => this.audio.playJump(),
+      onLand: () => this.audio.playLand(),
+    });
     stepBlocks(level.blocks, level.platforms, dt);
 
-    // Hazard collision retries smoothly from latest checkpoint
+    // Hazard collision damages player (retries at checkpoint when HP reaches 0)
     if (checkHazardCollision(level.hazards, player)) {
-      this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 16, PALETTE.terracotta, 180);
-      this.retryFromCheckpoint();
-      return;
+      this._damagePlayer();
     }
 
     // Activate checkpoints on pass-through
@@ -4113,6 +4264,7 @@ class Game {
       if (Math.hypot(dx, dy) < 42) {
         cp.activated = true;
         this.progression.setCheckpoint(level.id, cp);
+        this.audio.playCheckpoint();
         this._spawnBurst(cp.x, cp.y - 48, 16, PALETTE.amberBright, 140);
       }
     }
@@ -4120,6 +4272,7 @@ class Game {
     // Track resonance achievement when player aligns the Golden Iris
     if (level.resonanceUnlocked && !this.chamberResonanceUsed) {
       this.chamberResonanceUsed = true;
+      this.audio.playResonance();
       this._grantAchievement('resonance-master');
     }
 
@@ -4130,7 +4283,7 @@ class Game {
         this.progression.recordShard(shard.id);
         const val = shard.kind === 'treasure' ? 30 : shard.kind === 'relic' ? 20 : 10;
         this.progression.addCoins(val);
-        this.audio.playPickup();
+        this.audio.playPickup(shard.kind);
       },
     });
     if (collected > 0) {
@@ -4144,17 +4297,13 @@ class Game {
       },
     });
     this.enemies.update(level, player, dt, {
-      onPlayerHit: () => {
-        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
-        this.retryFromCheckpoint();
-      },
+      onPlayerHit: () => this._damagePlayer(),
     });
     this.bosses.update(dt, player, {
-      onPlayerHit: () => {
-        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
-        this.retryFromCheckpoint();
-      },
+      onPlayerHit: () => this._damagePlayer(),
       onBossHit: (boss, killed) => {
+        if (killed) this.audio.playBossDefeat();
+        else this.audio.playBossHit();
         this._spawnBurst(boss.x + boss.w / 2, boss.y + 18, killed ? 28 : 14, PALETTE.amberBright, 190);
       },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
@@ -4175,7 +4324,10 @@ class Game {
     });
 
     // Puzzles & chamber transition (gate/portal unlock also waits for chamber boss defeat)
-    updatePlates(level, player, dt, { onBurst });
+    updatePlates(level, player, dt, {
+      onBurst,
+      onPlatePress: () => this.audio.playPlatePress(),
+    });
     this.state.portalUnlocked = isPortalUnlocked(level, this.bosses.activeBoss);
     stepGates(level.gates, this.state.portalUnlocked, dt);
 
@@ -4297,10 +4449,12 @@ const SETTINGS_KEY = 'ceramic-aperture-settings';
 
 const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
+const hudHp = document.getElementById('hud-hp');
 const hudRoom = document.getElementById('hud-room');
 const hudShards = document.getElementById('hud-shards');
 const hudCoins = document.getElementById('hud-coins');
 const hudStars = document.getElementById('hud-stars');
+const hudProgress = document.getElementById('hud-progress');
 const hudPower = document.getElementById('hud-power');
 
 const overlayTitle = document.getElementById('overlay-title');
@@ -4331,11 +4485,18 @@ const btnSkins = document.getElementById('btn-skins');
 const btnRewards = document.getElementById('btn-rewards');
 const btnSettings = document.getElementById('btn-settings');
 const btnExit = document.getElementById('btn-exit');
+const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 const btnResume = document.getElementById('btn-resume');
 const btnRestart = document.getElementById('btn-restart');
+const btnPauseLevels = document.getElementById('btn-pause-levels');
+const btnPauseSettings = document.getElementById('btn-pause-settings');
+const btnPauseMenu = document.getElementById('btn-pause-menu');
 const btnReplay = document.getElementById('btn-replay');
 
+let returnToPause = false;
+
+const settingMusic = document.getElementById('setting-music');
 const settingSfx = document.getElementById('setting-sfx');
 const settingVolume = document.getElementById('setting-volume');
 const settingGlow = document.getElementById('setting-glow');
@@ -4410,15 +4571,21 @@ function syncOverlay(mode) {
 const game = new Game({
   renderer,
   input,
-  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, coins, stars, powerName, powerCooldown }) => {
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, coins, stars, hp, maxHp, clearedCount, totalChambers, powerName }) => {
+    if (hudHp && typeof hp === 'number') {
+      const total = maxHp || 3;
+      hudHp.textContent = 'â™¥'.repeat(hp) + 'â™¡'.repeat(Math.max(0, total - hp));
+    }
     hudRoom.textContent = roomName;
     hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
     if (hudCoins && typeof coins === 'number') hudCoins.textContent = String(coins);
     if (hudStars && typeof stars === 'number') hudStars.textContent = String(stars);
+    if (hudProgress && typeof clearedCount === 'number') {
+      hudProgress.textContent = `${clearedCount}/${totalChambers || LEVELS.length}`;
+    }
     if (hudPower && powerName) {
-      const ready = !powerCooldown || powerCooldown <= 0.05;
-      hudPower.textContent = ready ? `${powerName} [F]` : `${powerName} (${powerCooldown.toFixed(1)}s)`;
-      hudPower.classList.toggle('cooldown', !ready);
+      hudPower.textContent = `${powerName} [Hold F]`;
+      hudPower.classList.remove('cooldown');
     }
   },
   onModeChange: syncOverlay,
@@ -4447,14 +4614,23 @@ function buildLevelSelect() {
     card.type = 'button';
     card.className = `level-card${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`;
     card.disabled = !unlocked;
-    const statusText = cleared
+    const badgeClass = cleared ? 'completed' : unlocked ? 'unlocked' : 'locked';
+    const badgeText = cleared ? 'Completed' : unlocked ? 'Unlocked' : 'Locked';
+    const detail = cleared
       ? `${'â˜…'.repeat(starCount)}${'â˜†'.repeat(3 - starCount)}`
       : unlocked
         ? `${lvl.shards.length} Shards`
-        : 'Locked';
-    card.innerHTML = `<span>${lvl.name}</span><small>${statusText}</small>`;
+        : 'â€”';
+    card.innerHTML = `
+      <span>${lvl.name}</span>
+      <span class="level-card-meta">
+        <span class="status-badge ${badgeClass}">${badgeText}</span>
+        <small>${detail}</small>
+      </span>
+    `;
     if (unlocked) {
       card.addEventListener('click', () => {
+        returnToPause = false;
         game.loadLevel(idx);
         game.setMode('playing');
       });
@@ -4484,6 +4660,7 @@ function buildRewardsPanel() {
 }
 
 function applySettings(settings) {
+  const musicEnabled = settings.musicEnabled !== false;
   const sfxEnabled = settings.sfxEnabled !== false;
   const volumePct = Math.max(0, Math.min(100, Number(settings.volume ?? 70)));
   const glowRatio = Math.max(0, Math.min(100, Number(settings.glow ?? 80))) / 100;
@@ -4491,13 +4668,15 @@ function applySettings(settings) {
   document.body.classList.toggle('hide-motes', settings.motes === false);
   document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
 
+  if (settingMusic) settingMusic.checked = musicEnabled;
   if (settingSfx) settingSfx.checked = sfxEnabled;
   if (settingVolume) settingVolume.value = String(volumePct);
+  if (btnMute) btnMute.textContent = sfxEnabled || musicEnabled ? 'â™ª' : 'âœ•';
   settingGlow.value = String(settings.glow ?? 80);
   settingMotes.checked = settings.motes !== false;
   settingReduced.checked = Boolean(settings.reducedMotion);
 
-  game.audio.configure({ sfxEnabled, volume: volumePct / 100 });
+  game.audio.configure({ sfxEnabled, musicEnabled, volume: volumePct / 100 });
 }
 
 function loadSettings() {
@@ -4507,11 +4686,12 @@ function loadSettings() {
   } catch {
     // Ignore storage errors in restricted contexts
   }
-  return { sfxEnabled: true, volume: 70, glow: 80, motes: true, reducedMotion: false };
+  return { musicEnabled: true, sfxEnabled: true, volume: 70, glow: 80, motes: true, reducedMotion: false };
 }
 
 function saveSettings() {
   const next = {
+    musicEnabled: settingMusic ? settingMusic.checked : true,
     sfxEnabled: settingSfx ? settingSfx.checked : true,
     volume: settingVolume ? Number(settingVolume.value) : 70,
     glow: Number(settingGlow.value),
@@ -4579,19 +4759,56 @@ btnNextChamber.addEventListener('click', () => game.continueToNextChamber());
 btnExit.addEventListener('click', () => showMenuPanel(panelExit));
 
 document.querySelectorAll('[data-back-menu]').forEach((btn) => {
-  btn.addEventListener('click', () => showMenuPanel(panelMain));
+  btn.addEventListener('click', () => {
+    if (returnToPause) {
+      returnToPause = false;
+      game.setMode('paused');
+    } else {
+      showMenuPanel(panelMain);
+    }
+  });
 });
 
+if (settingMusic) settingMusic.addEventListener('change', saveSettings);
 if (settingSfx) settingSfx.addEventListener('change', saveSettings);
 if (settingVolume) settingVolume.addEventListener('input', saveSettings);
 settingGlow.addEventListener('input', saveSettings);
 settingMotes.addEventListener('change', saveSettings);
 settingReduced.addEventListener('change', saveSettings);
 
+if (btnMute) {
+  btnMute.addEventListener('click', () => {
+    const anyOn = (settingSfx && settingSfx.checked) || (settingMusic && settingMusic.checked);
+    if (settingSfx) settingSfx.checked = !anyOn;
+    if (settingMusic) settingMusic.checked = !anyOn;
+    saveSettings();
+  });
+}
 btnPause.addEventListener('click', () => game.togglePause());
 hudPower.addEventListener('click', () => game.triggerPower());
 btnResume.addEventListener('click', () => game.togglePause());
 btnRestart.addEventListener('click', () => game.restartLevel());
+if (btnPauseLevels) {
+  btnPauseLevels.addEventListener('click', () => {
+    returnToPause = true;
+    buildLevelSelect();
+    game.setMode('title');
+    showMenuPanel(panelLevels);
+  });
+}
+if (btnPauseSettings) {
+  btnPauseSettings.addEventListener('click', () => {
+    returnToPause = true;
+    game.setMode('title');
+    showMenuPanel(panelSettings);
+  });
+}
+if (btnPauseMenu) {
+  btnPauseMenu.addEventListener('click', () => {
+    returnToPause = false;
+    game.setMode('title');
+  });
+}
 btnReplay.addEventListener('click', () => game.startGame());
 
 syncOverlay(game.mode);

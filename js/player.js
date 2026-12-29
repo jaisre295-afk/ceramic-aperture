@@ -21,13 +21,16 @@ export function createPlayer(spawn) {
     animTime: 0,
     blinkTimer: 2.8,
     isBlinking: false,
+    hp: 3,
+    maxHp: 3,
+    hurtTimer: 0,
   };
 }
 
 /**
  * Update player movement, jump buffering, coyote time, physics, and squash/stretch.
  */
-export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
+export function updatePlayer(player, level, input, dt, { onBurst, onJump, onLand } = {}) {
   const axis = input.getMoveAxis();
 
   if (axis !== 0) {
@@ -62,6 +65,7 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
     if (onBurst) {
       onBurst(player.x + player.w / 2, player.y + player.h, 7, PALETTE.ivoryShade, 90);
     }
+    if (onJump) onJump();
   }
 
   // Variable jump height when releasing jump early
@@ -110,6 +114,11 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
     if (onBurst) {
       onBurst(player.x + player.w / 2, player.y + player.h, 5, PALETTE.ivoryShade, 70);
     }
+    if (onLand) onLand();
+  }
+
+  if (player.hurtTimer > 0) {
+    player.hurtTimer = Math.max(0, player.hurtTimer - dt);
   }
 
   // Smoothly recover squash-and-stretch to neutral

@@ -775,13 +775,14 @@ export class Renderer {
       const sx = s.x;
       const sy = s.y + bob;
 
-      // Halo
-      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
-      g.addColorStop(0, 'rgba(255, 227, 163, 0.55)');
+      // Subtle warm shimmer halo on collectibles
+      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, 32 + Math.sin(t * 4 + s.x) * 4);
+      g.addColorStop(0, 'rgba(255, 232, 178, 0.62)');
+      g.addColorStop(0.5, 'rgba(247, 181, 82, 0.2)');
       g.addColorStop(1, 'rgba(247, 181, 82, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 32 + Math.sin(t * 4 + s.x) * 4, 0, Math.PI * 2);
       ctx.fill();
 
       // Draw by collectible kind: 'coin' | 'relic' | 'treasure' | default shard
@@ -1153,6 +1154,8 @@ export class Renderer {
     ctx.scale(scaleX, scaleY);
     if (p.shadowInvuln) {
       ctx.globalAlpha = 0.55;
+    } else if (p.hurtTimer > 0) {
+      ctx.globalAlpha = 0.45 + 0.55 * Math.sin(t * 36);
     }
 
     // Grounded soft shadow

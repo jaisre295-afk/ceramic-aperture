@@ -1,16 +1,10 @@
 /**
- * Special powers system for the 6 elemental character skins:
- *  - ceramic: Porcelain Pulse (shockwave stun + boss damage)
- *  - fire:    Ember Flare (fireball projectile)
- *  - ice:     Frost Veil (temporary enemy & boss freeze)
- *  - thunder: Storm Arc (lightning strike on nearest foe)
- *  - shadow:  Umbral Dash (shadow cloak invulnerability + dash)
- *  - nature:  Verdant Bloom (petal aura stun + speed boost)
+ * Special powers system for the 6 elemental character skins.
+ * No cooldown method — holding F attacks continuously at a smooth rapid cadence.
  */
 export class PowerSystem {
   constructor() {
-    this.cooldown = 0;
-    this.maxCooldown = 3.0;
+    this.fireDelay = 0;
     this.effects = [];
     this.projectiles = [];
     this.shadowTimer = 0;
@@ -18,7 +12,7 @@ export class PowerSystem {
   }
 
   reset() {
-    this.cooldown = 0;
+    this.fireDelay = 0;
     this.effects = [];
     this.projectiles = [];
     this.shadowTimer = 0;
@@ -26,10 +20,9 @@ export class PowerSystem {
   }
 
   trigger(skin, player, level, bossSystem, { onBurst } = {}) {
-    if (this.cooldown > 0) return false;
-
-    this.maxCooldown = skin.powerCooldown || 3.0;
-    this.cooldown = this.maxCooldown;
+    // Tiny rapid-fire pacing interval so holding F feels continuous without flooding objects
+    if (this.fireDelay > 0) return false;
+    this.fireDelay = 0.16;
 
     const cx = player.x + player.w / 2;
     const cy = player.y + player.h / 2;
@@ -43,21 +36,24 @@ export class PowerSystem {
       this.projectiles.push({
         x: cx + player.facing * 14,
         y: cy - 4,
-        vx: player.facing * 520,
+        vx: player.facing * 560,
         vy: 0,
         r: 11,
         life: 1.4,
         color: '#ff6d2e',
       });
-      if (onBurst) onBurst(cx + player.facing * 16, cy, 10, '#ff9f43', 140);
+      if (onBurst) onBurst(cx + player.facing * 16, cy, 6, '#ff9f43', 130);
     } else if (skin.id === 'ice') {
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 16, maxR: 260, life: 0.55, maxLife: 0.55, color: '#7ee8ff' });
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 16, maxR: 250, life: 0.38, maxLife: 0.38, color: '#7ee8ff' });
       for (const t of targets) {
-        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 290) {
-          t.frozenTimer = 3.2;
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 280) {
+          t.frozenTimer = 2.8;
+          if (t.maxHp !== undefined) {
+            bossSystem.damageEntity(t, 12);
+          }
         }
       }
-      if (onBurst) onBurst(cx, cy, 18, '#bceeff', 170);
+      if (onBurst) onBurst(cx, cy, 10, '#bceeff', 150);
     } else if (skin.id === 'thunder') {
       let nearest = null;
       let best = 380;
@@ -70,50 +66,57 @@ export class PowerSystem {
       }
       const tx = nearest ? nearest.x + nearest.w / 2 : cx + player.facing * 180;
       const ty = nearest ? nearest.y + nearest.h / 2 : cy - 20;
-      this.effects.push({ type: 'lightning', x1: cx, y1: cy - 10, x2: tx, y2: ty, life: 0.28, maxLife: 0.28, color: '#ffe66d' });
+      this.effects.push({ type: 'lightning', x1: cx, y1: cy - 10, x2: tx, y2: ty, life: 0.2, maxLife: 0.2, color: '#ffe66d' });
       if (nearest) {
         if (nearest.maxHp !== undefined) {
-          bossSystem.damageEntity(nearest, 30);
+          bossSystem.damageEntity(nearest, 20);
         } else {
           nearest.defeated = true;
         }
-        if (onBurst) onBurst(tx, ty, 16, '#ffe66d', 190);
+        if (onBurst) onBurst(tx, ty, 10, '#ffe66d', 170);
       }
     } else if (skin.id === 'shadow') {
-      this.shadowTimer = 1.6;
-      player.vx = player.facing * 520;
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 12, maxR: 90, life: 0.35, maxLife: 0.35, color: '#a478e8' });
-      if (onBurst) onBurst(cx, cy, 14, '#a478e8', 150);
-    } else if (skin.id === 'nature') {
-      this.natureTimer = 2.4;
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 180, life: 0.5, maxLife: 0.5, color: '#6ee787' });
+      this.shadowTimer = 0.8;
+      player.vx = player.facing * 480;
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 12, maxR: 86, life: 0.26, maxLife: 0.26, color: '#a478e8' });
       for (const t of targets) {
-        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 190) {
-          t.frozenTimer = 2.0;
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 95) {
+          if (t.maxHp !== undefined) bossSystem.damageEntity(t, 15);
+          else t.defeated = true;
         }
       }
-      if (onBurst) onBurst(cx, cy, 16, '#8fd182', 140);
+      if (onBurst) onBurst(cx, cy, 8, '#a478e8', 140);
+    } else if (skin.id === 'nature') {
+      this.natureTimer = 1.4;
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 180, life: 0.36, maxLife: 0.36, color: '#6ee787' });
+      for (const t of targets) {
+        if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 190) {
+          t.frozenTimer = 1.6;
+          if (t.maxHp !== undefined) bossSystem.damageEntity(t, 12);
+        }
+      }
+      if (onBurst) onBurst(cx, cy, 10, '#8fd182', 130);
     } else {
       // Ceramic — Porcelain Pulse
-      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 170, life: 0.45, maxLife: 0.45, color: '#ffe3a3' });
+      this.effects.push({ type: 'ring', x: cx, y: cy, r: 14, maxR: 170, life: 0.34, maxLife: 0.34, color: '#ffe3a3' });
       for (const t of targets) {
         if (Math.hypot(t.x + t.w / 2 - cx, t.y + t.h / 2 - cy) <= 185) {
           if (t.maxHp !== undefined) {
-            bossSystem.damageEntity(t, 25);
+            bossSystem.damageEntity(t, 18);
           } else {
-            t.frozenTimer = 2.0;
+            t.frozenTimer = 1.8;
           }
         }
       }
-      if (onBurst) onBurst(cx, cy, 14, '#ffe3a3', 150);
+      if (onBurst) onBurst(cx, cy, 8, '#ffe3a3', 140);
     }
 
     return true;
   }
 
   update(dt, player, level, bossSystem, { onBurst } = {}) {
-    if (this.cooldown > 0) {
-      this.cooldown = Math.max(0, this.cooldown - dt);
+    if (this.fireDelay > 0) {
+      this.fireDelay = Math.max(0, this.fireDelay - dt);
     }
     if (this.shadowTimer > 0) {
       this.shadowTimer = Math.max(0, this.shadowTimer - dt);
@@ -137,7 +140,7 @@ export class PowerSystem {
       }
     }
 
-    // Update fireballs & hit enemies/bosses
+    // Update projectiles & hit enemies/bosses
     const targets = [
       ...(level.enemies || []).filter((e) => !e.defeated),
       ...(bossSystem.miniBosses || []).filter((m) => !m.defeated),
@@ -159,11 +162,11 @@ export class PowerSystem {
           p.y - p.r < t.y + t.h
         ) {
           if (t.maxHp !== undefined) {
-            bossSystem.damageEntity(t, 35);
+            bossSystem.damageEntity(t, 28);
           } else {
             t.defeated = true;
           }
-          if (onBurst) onBurst(p.x, p.y, 16, '#ff9f43', 180);
+          if (onBurst) onBurst(p.x, p.y, 12, '#ff9f43', 160);
           hit = true;
           break;
         }

@@ -114,6 +114,7 @@ export class Game {
   }
 
   startGame() {
+    this.audio.unlockAndStartMusic();
     this.progression.reset();
     this.loadLevel(0);
     this.setMode('playing');
@@ -197,10 +198,27 @@ export class Game {
     this.onHudUpdate({
       ...this.state.getHudSnapshot(),
       powerName: skin.powerName,
-      powerCooldown: this.powers.cooldown,
       coins: this.progression.coins,
       stars: this.progression.getTotalStars(),
+      hp: this.state.player.hp,
+      maxHp: this.state.player.maxHp,
+      clearedCount: this.progression.clearedChambers.size,
+      totalChambers: this.chambers.count,
     });
+  }
+
+  _damagePlayer() {
+    const p = this.state.player;
+    if (p.shadowInvuln || p.hurtTimer > 0) return;
+    p.hp = Math.max(0, p.hp - 1);
+    p.hurtTimer = 1.05;
+    p.vy = -340;
+    this.audio.playPlayerHurt();
+    this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, 14, PALETTE.terracotta, 160);
+    this._emitHud();
+    if (p.hp <= 0) {
+      this.retryFromCheckpoint();
+    }
   }
 
   triggerPower() {
@@ -265,27 +283,25 @@ export class Game {
     this.state.time += dt;
     this.input.update(dt);
 
-    // Continuous attack / special skin power while holding F
+    // Continuous attack / special skin power while holding F (no cooldown)
     if (this.input.isHeld('KeyF')) {
       this.triggerPower();
     }
-    const prevCd = this.powers.cooldown;
     this.powers.update(dt, player, level, this.bosses, { onBurst });
-    if (prevCd > 0) {
-      this._emitHud();
-    }
 
     // Core platform, hazard, movement & physics
     stepPlatforms(level.platforms, this.state.time, Boolean(level.resonanceUnlocked));
     stepHazards(level.hazards, this.state.time);
-    updatePlayer(player, level, this.input, dt, { onBurst });
+    updatePlayer(player, level, this.input, dt, {
+      onBurst,
+      onJump: () => this.audio.playJump(),
+      onLand: () => this.audio.playLand(),
+    });
     stepBlocks(level.blocks, level.platforms, dt);
 
-    // Hazard collision retries smoothly from latest checkpoint
+    // Hazard collision damages player (retries at checkpoint when HP reaches 0)
     if (checkHazardCollision(level.hazards, player)) {
-      this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 16, PALETTE.terracotta, 180);
-      this.retryFromCheckpoint();
-      return;
+      this._damagePlayer();
     }
 
     // Activate checkpoints on pass-through
@@ -296,6 +312,7 @@ export class Game {
       if (Math.hypot(dx, dy) < 42) {
         cp.activated = true;
         this.progression.setCheckpoint(level.id, cp);
+        this.audio.playCheckpoint();
         this._spawnBurst(cp.x, cp.y - 48, 16, PALETTE.amberBright, 140);
       }
     }
@@ -303,6 +320,7 @@ export class Game {
     // Track resonance achievement when player aligns the Golden Iris
     if (level.resonanceUnlocked && !this.chamberResonanceUsed) {
       this.chamberResonanceUsed = true;
+      this.audio.playResonance();
       this._grantAchievement('resonance-master');
     }
 
@@ -313,7 +331,7 @@ export class Game {
         this.progression.recordShard(shard.id);
         const val = shard.kind === 'treasure' ? 30 : shard.kind === 'relic' ? 20 : 10;
         this.progression.addCoins(val);
-        this.audio.playPickup();
+        this.audio.playPickup(shard.kind);
       },
     });
     if (collected > 0) {
@@ -327,17 +345,13 @@ export class Game {
       },
     });
     this.enemies.update(level, player, dt, {
-      onPlayerHit: () => {
-        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
-        this.retryFromCheckpoint();
-      },
+      onPlayerHit: () => this._damagePlayer(),
     });
     this.bosses.update(dt, player, {
-      onPlayerHit: () => {
-        this._spawnBurst(player.x + player.w / 2, player.y + player.h / 2, 14, PALETTE.terracotta, 160);
-        this.retryFromCheckpoint();
-      },
+      onPlayerHit: () => this._damagePlayer(),
       onBossHit: (boss, killed) => {
+        if (killed) this.audio.playBossDefeat();
+        else this.audio.playBossHit();
         this._spawnBurst(boss.x + boss.w / 2, boss.y + 18, killed ? 28 : 14, PALETTE.amberBright, 190);
       },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
@@ -358,7 +372,10 @@ export class Game {
     });
 
     // Puzzles & chamber transition (gate/portal unlock also waits for chamber boss defeat)
-    updatePlates(level, player, dt, { onBurst });
+    updatePlates(level, player, dt, {
+      onBurst,
+      onPlatePress: () => this.audio.playPlatePress(),
+    });
     this.state.portalUnlocked = isPortalUnlocked(level, this.bosses.activeBoss);
     stepGates(level.gates, this.state.portalUnlocked, dt);
 

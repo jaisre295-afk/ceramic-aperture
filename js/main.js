@@ -9,10 +9,12 @@ const SETTINGS_KEY = 'ceramic-aperture-settings';
 
 const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
+const hudHp = document.getElementById('hud-hp');
 const hudRoom = document.getElementById('hud-room');
 const hudShards = document.getElementById('hud-shards');
 const hudCoins = document.getElementById('hud-coins');
 const hudStars = document.getElementById('hud-stars');
+const hudProgress = document.getElementById('hud-progress');
 const hudPower = document.getElementById('hud-power');
 
 const overlayTitle = document.getElementById('overlay-title');
@@ -43,11 +45,18 @@ const btnSkins = document.getElementById('btn-skins');
 const btnRewards = document.getElementById('btn-rewards');
 const btnSettings = document.getElementById('btn-settings');
 const btnExit = document.getElementById('btn-exit');
+const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 const btnResume = document.getElementById('btn-resume');
 const btnRestart = document.getElementById('btn-restart');
+const btnPauseLevels = document.getElementById('btn-pause-levels');
+const btnPauseSettings = document.getElementById('btn-pause-settings');
+const btnPauseMenu = document.getElementById('btn-pause-menu');
 const btnReplay = document.getElementById('btn-replay');
 
+let returnToPause = false;
+
+const settingMusic = document.getElementById('setting-music');
 const settingSfx = document.getElementById('setting-sfx');
 const settingVolume = document.getElementById('setting-volume');
 const settingGlow = document.getElementById('setting-glow');
@@ -122,15 +131,21 @@ function syncOverlay(mode) {
 const game = new Game({
   renderer,
   input,
-  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, coins, stars, powerName, powerCooldown }) => {
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, coins, stars, hp, maxHp, clearedCount, totalChambers, powerName }) => {
+    if (hudHp && typeof hp === 'number') {
+      const total = maxHp || 3;
+      hudHp.textContent = '♥'.repeat(hp) + '♡'.repeat(Math.max(0, total - hp));
+    }
     hudRoom.textContent = roomName;
     hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
     if (hudCoins && typeof coins === 'number') hudCoins.textContent = String(coins);
     if (hudStars && typeof stars === 'number') hudStars.textContent = String(stars);
+    if (hudProgress && typeof clearedCount === 'number') {
+      hudProgress.textContent = `${clearedCount}/${totalChambers || LEVELS.length}`;
+    }
     if (hudPower && powerName) {
-      const ready = !powerCooldown || powerCooldown <= 0.05;
-      hudPower.textContent = ready ? `${powerName} [F]` : `${powerName} (${powerCooldown.toFixed(1)}s)`;
-      hudPower.classList.toggle('cooldown', !ready);
+      hudPower.textContent = `${powerName} [Hold F]`;
+      hudPower.classList.remove('cooldown');
     }
   },
   onModeChange: syncOverlay,
@@ -159,14 +174,23 @@ function buildLevelSelect() {
     card.type = 'button';
     card.className = `level-card${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`;
     card.disabled = !unlocked;
-    const statusText = cleared
+    const badgeClass = cleared ? 'completed' : unlocked ? 'unlocked' : 'locked';
+    const badgeText = cleared ? 'Completed' : unlocked ? 'Unlocked' : 'Locked';
+    const detail = cleared
       ? `${'★'.repeat(starCount)}${'☆'.repeat(3 - starCount)}`
       : unlocked
         ? `${lvl.shards.length} Shards`
-        : 'Locked';
-    card.innerHTML = `<span>${lvl.name}</span><small>${statusText}</small>`;
+        : '—';
+    card.innerHTML = `
+      <span>${lvl.name}</span>
+      <span class="level-card-meta">
+        <span class="status-badge ${badgeClass}">${badgeText}</span>
+        <small>${detail}</small>
+      </span>
+    `;
     if (unlocked) {
       card.addEventListener('click', () => {
+        returnToPause = false;
         game.loadLevel(idx);
         game.setMode('playing');
       });
@@ -196,6 +220,7 @@ function buildRewardsPanel() {
 }
 
 function applySettings(settings) {
+  const musicEnabled = settings.musicEnabled !== false;
   const sfxEnabled = settings.sfxEnabled !== false;
   const volumePct = Math.max(0, Math.min(100, Number(settings.volume ?? 70)));
   const glowRatio = Math.max(0, Math.min(100, Number(settings.glow ?? 80))) / 100;
@@ -203,13 +228,15 @@ function applySettings(settings) {
   document.body.classList.toggle('hide-motes', settings.motes === false);
   document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
 
+  if (settingMusic) settingMusic.checked = musicEnabled;
   if (settingSfx) settingSfx.checked = sfxEnabled;
   if (settingVolume) settingVolume.value = String(volumePct);
+  if (btnMute) btnMute.textContent = sfxEnabled || musicEnabled ? '♪' : '✕';
   settingGlow.value = String(settings.glow ?? 80);
   settingMotes.checked = settings.motes !== false;
   settingReduced.checked = Boolean(settings.reducedMotion);
 
-  game.audio.configure({ sfxEnabled, volume: volumePct / 100 });
+  game.audio.configure({ sfxEnabled, musicEnabled, volume: volumePct / 100 });
 }
 
 function loadSettings() {
@@ -219,11 +246,12 @@ function loadSettings() {
   } catch {
     // Ignore storage errors in restricted contexts
   }
-  return { sfxEnabled: true, volume: 70, glow: 80, motes: true, reducedMotion: false };
+  return { musicEnabled: true, sfxEnabled: true, volume: 70, glow: 80, motes: true, reducedMotion: false };
 }
 
 function saveSettings() {
   const next = {
+    musicEnabled: settingMusic ? settingMusic.checked : true,
     sfxEnabled: settingSfx ? settingSfx.checked : true,
     volume: settingVolume ? Number(settingVolume.value) : 70,
     glow: Number(settingGlow.value),
@@ -291,19 +319,56 @@ btnNextChamber.addEventListener('click', () => game.continueToNextChamber());
 btnExit.addEventListener('click', () => showMenuPanel(panelExit));
 
 document.querySelectorAll('[data-back-menu]').forEach((btn) => {
-  btn.addEventListener('click', () => showMenuPanel(panelMain));
+  btn.addEventListener('click', () => {
+    if (returnToPause) {
+      returnToPause = false;
+      game.setMode('paused');
+    } else {
+      showMenuPanel(panelMain);
+    }
+  });
 });
 
+if (settingMusic) settingMusic.addEventListener('change', saveSettings);
 if (settingSfx) settingSfx.addEventListener('change', saveSettings);
 if (settingVolume) settingVolume.addEventListener('input', saveSettings);
 settingGlow.addEventListener('input', saveSettings);
 settingMotes.addEventListener('change', saveSettings);
 settingReduced.addEventListener('change', saveSettings);
 
+if (btnMute) {
+  btnMute.addEventListener('click', () => {
+    const anyOn = (settingSfx && settingSfx.checked) || (settingMusic && settingMusic.checked);
+    if (settingSfx) settingSfx.checked = !anyOn;
+    if (settingMusic) settingMusic.checked = !anyOn;
+    saveSettings();
+  });
+}
 btnPause.addEventListener('click', () => game.togglePause());
 hudPower.addEventListener('click', () => game.triggerPower());
 btnResume.addEventListener('click', () => game.togglePause());
 btnRestart.addEventListener('click', () => game.restartLevel());
+if (btnPauseLevels) {
+  btnPauseLevels.addEventListener('click', () => {
+    returnToPause = true;
+    buildLevelSelect();
+    game.setMode('title');
+    showMenuPanel(panelLevels);
+  });
+}
+if (btnPauseSettings) {
+  btnPauseSettings.addEventListener('click', () => {
+    returnToPause = true;
+    game.setMode('title');
+    showMenuPanel(panelSettings);
+  });
+}
+if (btnPauseMenu) {
+  btnPauseMenu.addEventListener('click', () => {
+    returnToPause = false;
+    game.setMode('title');
+  });
+}
 btnReplay.addEventListener('click', () => game.startGame());
 
 syncOverlay(game.mode);
