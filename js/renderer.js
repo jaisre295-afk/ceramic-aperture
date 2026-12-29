@@ -477,70 +477,221 @@ export class Renderer {
 
   _drawPlayer(ctx, p, t) {
     const cx = p.x + p.w / 2;
-    const cy = p.y + p.h / 2;
+    const state = p.animState || 'idle';
+    const animT = p.animTime || t;
+    const facing = p.facing || 1;
     const scaleX = p.scaleX || 1;
     const scaleY = p.scaleY || 1;
+
+    // Animation kinematics
+    const isMoving = state === 'walk' || state === 'run';
+    const freq = state === 'run' ? 15 : 9;
+    const stride = isMoving ? Math.sin(animT * freq) : 0;
+    const bob =
+      state === 'idle'
+        ? Math.sin(t * 2.6) * 1.4
+        : isMoving
+          ? Math.abs(Math.cos(animT * freq)) * (state === 'run' ? -3.2 : -1.8)
+          : 0;
+    const lean =
+      state === 'run'
+        ? facing * 0.14
+        : state === 'walk'
+          ? facing * 0.06
+          : state === 'jump'
+            ? facing * 0.05
+            : state === 'fall'
+              ? facing * -0.04
+              : 0;
 
     ctx.save();
     ctx.translate(cx, p.y + p.h);
     ctx.scale(scaleX, scaleY);
 
-    // Trailing teal scarf
-    const scarfDir = -p.facing;
-    const wave = Math.sin(t * 10 + p.x * 0.08) * 4;
-    ctx.strokeStyle = PALETTE.seafoamRim;
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
+    // Grounded soft shadow
+    ctx.fillStyle = 'rgba(4, 14, 18, 0.36)';
     ctx.beginPath();
-    ctx.moveTo(scarfDir * 4, -p.h + 19);
-    ctx.quadraticCurveTo(scarfDir * 18, -p.h + 18 + wave, scarfDir * 24, -p.h + 26 - wave * 0.5);
-    ctx.stroke();
+    ctx.ellipse(0, 0, p.onGround ? 14 : 10, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Soft character ambient glow
-    const glow = ctx.createRadialGradient(0, -p.h / 2, 4, 0, -p.h / 2, 44);
-    glow.addColorStop(0, 'rgba(247, 181, 82, 0.28)');
+    // Ambient warm lantern aura around the character
+    const glow = ctx.createRadialGradient(0, -p.h / 2, 4, 0, -p.h / 2, 46);
+    glow.addColorStop(0, 'rgba(247, 181, 82, 0.24)');
     glow.addColorStop(1, 'rgba(247, 181, 82, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, -p.h / 2, 44, 0, Math.PI * 2);
+    ctx.arc(0, -p.h / 2, 46, 0, Math.PI * 2);
     ctx.fill();
 
-    // Porcelain cloak/body
-    ctx.fillStyle = PALETTE.ivory;
+    ctx.translate(0, bob);
+    ctx.rotate(lean);
+
+    // Flowing celadon-teal scarf behind neck
+    const scarfDir = -facing;
+    const scarfWave = Math.sin(t * (state === 'run' ? 14 : 7)) * (state === 'run' ? 6 : 3.5);
+    const scarfLen = state === 'run' ? 28 : state === 'walk' ? 22 : 17;
+    ctx.strokeStyle = PALETTE.seafoamRim;
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-12, -2);
-    ctx.quadraticCurveTo(-14, -p.h + 18, -7, -p.h + 16);
-    ctx.lineTo(7, -p.h + 16);
-    ctx.quadraticCurveTo(14, -p.h + 18, 12, -2);
+    ctx.moveTo(scarfDir * 4, -p.h + 23);
+    ctx.quadraticCurveTo(
+      scarfDir * (scarfLen * 0.55),
+      -p.h + 22 + scarfWave,
+      scarfDir * scarfLen,
+      -p.h + 29 - scarfWave * 0.4
+    );
+    ctx.stroke();
+
+    // Cute ceramic feet
+    const leftFootX = -5 + (isMoving ? stride * 7 : state === 'jump' ? -3 : 0);
+    const rightFootX = 5 - (isMoving ? stride * 7 : state === 'jump' ? 3 : 0);
+    const leftFootY = state === 'jump' ? -7 : Math.min(0, isMoving ? -stride * 4 : 0);
+    const rightFootY = state === 'jump' ? -4 : Math.min(0, isMoving ? stride * 4 : 0);
+
+    ctx.fillStyle = PALETTE.terracottaDark;
+    ctx.beginPath();
+    ctx.ellipse(leftFootX, leftFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(rightFootX, rightFootY - 3, 5, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back arm
+    const armSwing = isMoving ? stride * 7 : 0;
+    const backArmY = state === 'jump' || state === 'fall' ? -p.h + 18 : -p.h + 31 + armSwing * 0.4;
+    ctx.strokeStyle = PALETTE.ivoryShade;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-facing * 8, -p.h + 26);
+    ctx.lineTo(-facing * 13, backArmY);
+    ctx.stroke();
+
+    // Handcrafted porcelain tunic body
+    const bodyGrad = ctx.createLinearGradient(-12, -p.h + 18, 12, -4);
+    bodyGrad.addColorStop(0, '#fffaf0');
+    bodyGrad.addColorStop(0.55, PALETTE.ivory);
+    bodyGrad.addColorStop(1, '#cfc3ab');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(-11, -6);
+    ctx.quadraticCurveTo(-13, -p.h + 23, -8, -p.h + 21);
+    ctx.lineTo(8, -p.h + 21);
+    ctx.quadraticCurveTo(13, -p.h + 23, 11, -6);
     ctx.closePath();
     ctx.fill();
 
+    // Terracotta tunic hem & jade glaze collar
+    ctx.fillStyle = PALETTE.terracotta;
+    ctx.fillRect(-11, -11, 22, 5);
+    ctx.fillStyle = PALETTE.jadeGlaze;
+    ctx.beginPath();
+    ctx.roundRect(-10, -p.h + 20, 20, 6, 3);
+    ctx.fill();
+
+    // Painted ceramic diamond motif + warm amber core on chest
+    ctx.fillStyle = PALETTE.amberBright;
+    ctx.beginPath();
+    ctx.arc(facing * 3, -p.h + 32, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldInlay;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
     ctx.strokeStyle = PALETTE.jadeGlaze;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-11, -6);
+    ctx.quadraticCurveTo(-13, -p.h + 23, -8, -p.h + 21);
+    ctx.lineTo(8, -p.h + 21);
+    ctx.quadraticCurveTo(13, -p.h + 23, 11, -6);
+    ctx.closePath();
     ctx.stroke();
 
-    // Amber lantern core on chest
-    ctx.fillStyle = PALETTE.amberBright;
+    // Front arm
+    const frontArmY = state === 'jump' || state === 'fall' ? -p.h + 16 : -p.h + 31 - armSwing * 0.4;
+    ctx.strokeStyle = PALETTE.ivory;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.arc(p.facing * 4, -p.h * 0.44, 4.5, 0, Math.PI * 2);
+    ctx.moveTo(facing * 8, -p.h + 26);
+    ctx.lineTo(facing * 14, frontArmY);
+    ctx.stroke();
+
+    // Cute rounded porcelain head (consistent chibi proportion)
+    const headY = -p.h + 11;
+    const headGrad = ctx.createRadialGradient(-4, headY - 5, 2, 0, headY, 14);
+    headGrad.addColorStop(0, '#fffdf7');
+    headGrad.addColorStop(0.68, PALETTE.ivory);
+    headGrad.addColorStop(1, '#d1c4aa');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.arc(0, headY, 12.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glazed helmet/head
-    ctx.fillStyle = PALETTE.ivory;
-    ctx.beginPath();
-    ctx.arc(0, -p.h + 10, 10.5, 0, Math.PI * 2);
-    ctx.fill();
+    // Terracotta ceramic hairline rim
     ctx.strokeStyle = PALETTE.terracotta;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    // Glowing eye slit
-    ctx.fillStyle = PALETTE.deepTeal;
-    ctx.fillRect(p.facing * 3 - 4, -p.h + 7.5, 8, 5);
-    ctx.fillStyle = PALETTE.amberBright;
+    // Subtle specular glaze shine on top-left of head
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
     ctx.beginPath();
-    ctx.arc(p.facing * 4.5, -p.h + 10, 1.8, 0, Math.PI * 2);
+    ctx.ellipse(-4.5, headY - 6.5, 3.6, 1.8, -0.45, 0, Math.PI * 2);
     ctx.fill();
+
+    // Little golden-teal ceramic hairpin / finial on crown
+    ctx.fillStyle = PALETTE.goldInlay;
+    ctx.beginPath();
+    ctx.arc(0, headY - 12.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expressive face (shifted slightly in facing direction)
+    const fx = facing * 2.8;
+    const fy = headY + 1;
+
+    // Rosy terracotta cheek blushes
+    ctx.fillStyle = 'rgba(218, 122, 92, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(fx - 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(fx + 6.2, fy + 3.2, 2.6, 1.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes (with blink & state expressions)
+    ctx.fillStyle = PALETTE.deepTeal;
+    if (p.isBlinking) {
+      ctx.strokeStyle = PALETTE.deepTeal;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(fx - 5.5, fy);
+      ctx.lineTo(fx - 2.3, fy);
+      ctx.moveTo(fx + 2.3, fy);
+      ctx.lineTo(fx + 5.5, fy);
+      ctx.stroke();
+    } else {
+      const eyeR = state === 'jump' || state === 'fall' ? 2.5 : 2.2;
+      ctx.beginPath();
+      ctx.arc(fx - 3.9, fy, eyeR, 0, Math.PI * 2);
+      ctx.arc(fx + 3.9, fy, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sparkle highlights
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath();
+      ctx.arc(fx - 3.2, fy - 0.8, 0.9, 0, Math.PI * 2);
+      ctx.arc(fx + 4.6, fy - 0.8, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Expressive tiny mouth
+    ctx.strokeStyle = PALETTE.deepTeal;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (state === 'jump') {
+      ctx.arc(fx, fy + 4.2, 1.5, 0, Math.PI * 2);
+    } else if (state === 'run') {
+      ctx.arc(fx, fy + 3.4, 2.4, 0.15, Math.PI - 0.15);
+    } else {
+      ctx.arc(fx, fy + 3.1, 2, 0.25, Math.PI - 0.25);
+    }
+    ctx.stroke();
 
     ctx.restore();
   }

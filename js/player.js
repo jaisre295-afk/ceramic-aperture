@@ -17,6 +17,10 @@ export function createPlayer(spawn) {
     coyoteTimer: 0,
     scaleX: 1,
     scaleY: 1,
+    animState: 'idle',
+    animTime: 0,
+    blinkTimer: 2.8,
+    isBlinking: false,
   };
 }
 
@@ -78,4 +82,27 @@ export function updatePlayer(player, level, input, dt, { onBurst } = {}) {
   // Smoothly recover squash-and-stretch to neutral
   player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 14);
   player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 14);
+
+  // Determine animation state for consistent character expression
+  player.animTime += dt;
+  const absVx = Math.abs(player.vx);
+  if (!player.onGround) {
+    player.animState = player.vy < 0 ? 'jump' : 'fall';
+  } else if (absVx > 205) {
+    player.animState = 'run';
+  } else if (absVx > 22) {
+    player.animState = 'walk';
+  } else {
+    player.animState = 'idle';
+  }
+
+  // Periodic natural eye blink
+  player.blinkTimer -= dt;
+  if (player.blinkTimer <= 0) {
+    player.isBlinking = true;
+    if (player.blinkTimer <= -0.14) {
+      player.isBlinking = false;
+      player.blinkTimer = 2.6 + Math.random() * 2.2;
+    }
+  }
 }
