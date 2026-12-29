@@ -12,18 +12,24 @@ import { stepHazards, checkHazardCollision } from './hazards.js';
 import { updatePlayer } from './player.js';
 import { updatePlates, isPortalUnlocked, updatePortal } from './puzzles.js';
 import { updateCollectibles } from './collectibles.js';
+import { ACHIEVEMENTS, calculateChamberStars, calculateCoinReward } from './rewards.js';
 
 /**
  * Main game controller orchestrating state, chambers, physics, player,
  * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
  */
 export class Game {
-  constructor({ renderer, input, onHudUpdate, onModeChange, onProgressChange }) {
+  constructor({ renderer, input, onHudUpdate, onModeChange, onProgressChange, onChamberComplete }) {
     this.renderer = renderer;
     this.input = input;
     this.onHudUpdate = onHudUpdate || (() => {});
     this.onModeChange = onModeChange || (() => {});
     this.onProgressChange = onProgressChange || (() => {});
+    this.onChamberComplete = onChamberComplete || (() => {});
+    this.chamberRetries = 0;
+    this.chamberMiniDefeated = 0;
+    this.chamberResonanceUsed = false;
+    this.pendingNextIndex = null;
 
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
@@ -118,9 +124,30 @@ export class Game {
   }
 
   retryFromCheckpoint() {
+    this.chamberRetries += 1;
     this.loadLevel(this.chambers.currentIndex, true);
     this.fadeAlpha = 0.85;
     this.setMode('playing');
+  }
+
+  _grantAchievement(id) {
+    if (!this.progression.unlockAchievement(id)) return null;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) return null;
+    if (def.rewardCoins) this.progression.addCoins(def.rewardCoins);
+    if (def.unlockSkin) this.skins.unlock(def.unlockSkin);
+    return def;
+  }
+
+  continueToNextChamber() {
+    if (this.pendingNextIndex !== null) {
+      const next = this.pendingNextIndex;
+      this.pendingNextIndex = null;
+      this.loadLevel(next);
+      this.setMode('playing');
+    } else {
+      this.setMode('victory');
+    }
   }
 
   togglePause() {
@@ -149,6 +176,12 @@ export class Game {
       }
     }
 
+    if (!preserveProgress) {
+      this.chamberRetries = 0;
+      this.chamberMiniDefeated = 0;
+      this.chamberResonanceUsed = false;
+    }
+
     this.state.setChamber(chamber);
     this.bosses.load(chamber.boss, chamber.miniBosses);
     this.powers.reset();
@@ -163,6 +196,8 @@ export class Game {
       ...this.state.getHudSnapshot(),
       powerName: skin.powerName,
       powerCooldown: this.powers.cooldown,
+      coins: this.progression.coins,
+      stars: this.progression.getTotalStars(),
     });
   }
 
@@ -262,10 +297,20 @@ export class Game {
       }
     }
 
-    // Collectibles & progression
+    // Track resonance achievement when player aligns the Golden Iris
+    if (level.resonanceUnlocked && !this.chamberResonanceUsed) {
+      this.chamberResonanceUsed = true;
+      this._grantAchievement('resonance-master');
+    }
+
+    // Collectibles & progression (award bonus coins per pickup)
     const collected = updateCollectibles(level, player, {
       onBurst,
-      onCollect: (shard) => this.progression.recordShard(shard.id),
+      onCollect: (shard) => {
+        this.progression.recordShard(shard.id);
+        const val = shard.kind === 'treasure' ? 30 : shard.kind === 'relic' ? 20 : 10;
+        this.progression.addCoins(val);
+      },
     });
     if (collected > 0) {
       this._emitHud();
@@ -293,7 +338,9 @@ export class Game {
       },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
       onMiniDefeated: (mini) => {
+        this.chamberMiniDefeated += 1;
         this.progression.setFlag(`miniboss:${mini.id}:defeated`);
+        this._grantAchievement('mini-boss-vanquisher');
         // Drop a bonus collectible reward where the mini-boss fell
         level.shards.push({
           id: `reward-${mini.id}`,
@@ -314,15 +361,53 @@ export class Game {
     const enteredPortal = updatePortal(level, player, dt, this.bosses.activeBoss);
     if (enteredPortal) {
       this.progression.markChamberCleared(level.id);
+
+      const shardsCollected = level.shards.filter((s) => s.collected).length;
+      const allCollected = level.shards.length > 0 && shardsCollected === level.shards.length;
+      const stars = calculateChamberStars({
+        allCollected,
+        resonanceUsed: this.chamberResonanceUsed,
+        retries: this.chamberRetries,
+      });
+      this.progression.setChamberStars(level.id, stars);
+
+      const coinsEarned = calculateCoinReward({
+        stars,
+        shardsCollected,
+        bossDefeated: Boolean(this.bosses.activeBoss && this.bosses.activeBoss.defeated),
+        miniBossesDefeated: this.chamberMiniDefeated,
+      });
+      this.progression.addCoins(coinsEarned);
+
+      const newlyUnlocked = [];
+      const tryAch = (id) => {
+        const a = this._grantAchievement(id);
+        if (a) newlyUnlocked.push(a);
+      };
+      if (this.chambers.currentIndex === 0) tryAch('first-chamber');
+      if (this.chamberRetries === 0) tryAch('untouched-artisan');
+      if (stars === 3) tryAch('treasure-hunter');
+      if (this.chambers.currentIndex === 9) tryAch('sovereign-iris');
+
       if (this.chambers.hasNext()) {
         const nextIndex = this.chambers.currentIndex + 1;
         this.progression.unlockChamber(nextIndex);
-        this.onProgressChange();
-        this.loadLevel(nextIndex);
+        this.pendingNextIndex = nextIndex;
       } else {
-        this.onProgressChange();
-        this.setMode('victory');
+        this.pendingNextIndex = null;
       }
+
+      this._emitHud();
+      this.onProgressChange();
+      this.setMode('complete');
+      this.onChamberComplete({
+        roomName: level.name,
+        stars,
+        coinsEarned,
+        totalCoins: this.progression.coins,
+        achievements: newlyUnlocked,
+        hasNext: this.pendingNextIndex !== null,
+      });
     }
 
     this._updateCamera(dt);

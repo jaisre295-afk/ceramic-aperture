@@ -1649,11 +1649,14 @@ class ProgressionSystem {
     this.flags = new Set();
     this.activeCheckpoints = new Map();
     this.highestUnlockedIndex = 0;
+    this.coins = 0;
+    this.chamberStars = {};
+    this.unlockedAchievements = new Set();
     this.load();
   }
 
   reset() {
-    // Reset active run checkpoints while preserving unlocked chambers and completions
+    // Reset active run checkpoints while preserving unlocked chambers and rewards
     this.activeCheckpoints = new Map();
   }
 
@@ -1663,6 +1666,9 @@ class ProgressionSystem {
     this.flags = new Set();
     this.activeCheckpoints = new Map();
     this.highestUnlockedIndex = 0;
+    this.coins = 0;
+    this.chamberStars = {};
+    this.unlockedAchievements = new Set();
     this.save();
   }
 
@@ -1673,6 +1679,15 @@ class ProgressionSystem {
       const parsed = JSON.parse(raw);
       if (typeof parsed.highestUnlockedIndex === 'number' && parsed.highestUnlockedIndex >= 0) {
         this.highestUnlockedIndex = parsed.highestUnlockedIndex;
+      }
+      if (typeof parsed.coins === 'number' && parsed.coins >= 0) {
+        this.coins = parsed.coins;
+      }
+      if (parsed.chamberStars && typeof parsed.chamberStars === 'object') {
+        this.chamberStars = { ...parsed.chamberStars };
+      }
+      if (Array.isArray(parsed.unlockedAchievements)) {
+        this.unlockedAchievements = new Set(parsed.unlockedAchievements);
       }
       if (Array.isArray(parsed.clearedChambers)) {
         this.clearedChambers = new Set(parsed.clearedChambers);
@@ -1694,6 +1709,9 @@ class ProgressionSystem {
         PROGRESSION_STORAGE_KEY,
         JSON.stringify({
           highestUnlockedIndex: this.highestUnlockedIndex,
+          coins: this.coins,
+          chamberStars: this.chamberStars,
+          unlockedAchievements: Array.from(this.unlockedAchievements),
           clearedChambers: Array.from(this.clearedChambers),
           collectedShardIds: Array.from(this.collectedShardIds),
           flags: Array.from(this.flags),
@@ -1702,6 +1720,45 @@ class ProgressionSystem {
     } catch {
       // Ignore storage errors in restricted contexts
     }
+  }
+
+  addCoins(amount) {
+    this.coins = Math.max(0, this.coins + amount);
+    this.save();
+  }
+
+  spendCoins(amount) {
+    if (this.coins < amount) return false;
+    this.coins -= amount;
+    this.save();
+    return true;
+  }
+
+  setChamberStars(chamberId, stars) {
+    const prev = this.chamberStars[chamberId] || 0;
+    if (stars > prev) {
+      this.chamberStars[chamberId] = stars;
+      this.save();
+    }
+  }
+
+  getChamberStars(chamberId) {
+    return this.chamberStars[chamberId] || 0;
+  }
+
+  getTotalStars() {
+    return Object.values(this.chamberStars).reduce((sum, n) => sum + n, 0);
+  }
+
+  unlockAchievement(id) {
+    if (this.unlockedAchievements.has(id)) return false;
+    this.unlockedAchievements.add(id);
+    this.save();
+    return true;
+  }
+
+  hasAchievement(id) {
+    return this.unlockedAchievements.has(id);
   }
 
   isChamberUnlocked(index) {
@@ -2190,6 +2247,85 @@ class PowerSystem {
       }
     }
   }
+}
+
+
+  // --- rewards.js ---
+/**
+ * Achievements catalog linking exploration, puzzles, and boss mastery
+ * to bonus coins and character skin unlocks.
+ */
+const ACHIEVEMENTS = [
+  {
+    id: 'first-chamber',
+    title: 'First Awakening',
+    desc: 'Clear Chamber I: Sunlit Kiln Atrium',
+    rewardCoins: 50,
+    unlockSkin: 'fire',
+    rewardLabel: 'Fire Skin + 50 Coins',
+  },
+  {
+    id: 'resonance-master',
+    title: 'Resonance Master',
+    desc: 'Align the Golden Iris resonance puzzle',
+    rewardCoins: 40,
+    unlockSkin: 'ice',
+    rewardLabel: 'Ice Skin + 40 Coins',
+  },
+  {
+    id: 'mini-boss-vanquisher',
+    title: 'Guardian Breaker',
+    desc: 'Defeat any temple mini-boss',
+    rewardCoins: 60,
+    unlockSkin: 'thunder',
+    rewardLabel: 'Thunder Skin + 60 Coins',
+  },
+  {
+    id: 'untouched-artisan',
+    title: 'Untouched Artisan',
+    desc: 'Clear any chamber without retrying',
+    rewardCoins: 75,
+    unlockSkin: 'shadow',
+    rewardLabel: 'Shadow Skin + 75 Coins',
+  },
+  {
+    id: 'treasure-hunter',
+    title: 'Treasure Hunter',
+    desc: 'Earn 3 stars on any chamber',
+    rewardCoins: 80,
+    unlockSkin: 'nature',
+    rewardLabel: 'Nature Skin + 80 Coins',
+  },
+  {
+    id: 'sovereign-iris',
+    title: 'Sovereign of the Iris',
+    desc: 'Defeat Aurelia in Chamber X',
+    rewardCoins: 200,
+    unlockSkin: null,
+    rewardLabel: '200 Bonus Coins',
+  },
+];
+
+/**
+ * Calculate 1-3 stars earned for a chamber clear based on performance:
+ *  - 1 star: Chamber cleared
+ *  - +1 star: All collectibles found OR resonance aligned
+ *  - +1 star: Zero retries during the chamber attempt
+ */
+function calculateChamberStars({ allCollected, resonanceUsed, retries }) {
+  let stars = 1;
+  if (allCollected || resonanceUsed) stars += 1;
+  if (retries === 0) stars += 1;
+  return Math.min(3, stars);
+}
+function calculateCoinReward({ stars, shardsCollected, bossDefeated, miniBossesDefeated }) {
+  return (
+    25 +
+    stars * 15 +
+    shardsCollected * 10 +
+    (bossDefeated ? 30 : 0) +
+    miniBossesDefeated * 20
+  );
 }
 
 
@@ -3616,17 +3752,23 @@ class Renderer {
 
 
 
+
 /**
  * Main game controller orchestrating state, chambers, physics, player,
  * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
  */
 class Game {
-  constructor({ renderer, input, onHudUpdate, onModeChange, onProgressChange }) {
+  constructor({ renderer, input, onHudUpdate, onModeChange, onProgressChange, onChamberComplete }) {
     this.renderer = renderer;
     this.input = input;
     this.onHudUpdate = onHudUpdate || (() => {});
     this.onModeChange = onModeChange || (() => {});
     this.onProgressChange = onProgressChange || (() => {});
+    this.onChamberComplete = onChamberComplete || (() => {});
+    this.chamberRetries = 0;
+    this.chamberMiniDefeated = 0;
+    this.chamberResonanceUsed = false;
+    this.pendingNextIndex = null;
 
     this.chambers = new ChamberManager();
     this.progression = new ProgressionSystem();
@@ -3721,9 +3863,30 @@ class Game {
   }
 
   retryFromCheckpoint() {
+    this.chamberRetries += 1;
     this.loadLevel(this.chambers.currentIndex, true);
     this.fadeAlpha = 0.85;
     this.setMode('playing');
+  }
+
+  _grantAchievement(id) {
+    if (!this.progression.unlockAchievement(id)) return null;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) return null;
+    if (def.rewardCoins) this.progression.addCoins(def.rewardCoins);
+    if (def.unlockSkin) this.skins.unlock(def.unlockSkin);
+    return def;
+  }
+
+  continueToNextChamber() {
+    if (this.pendingNextIndex !== null) {
+      const next = this.pendingNextIndex;
+      this.pendingNextIndex = null;
+      this.loadLevel(next);
+      this.setMode('playing');
+    } else {
+      this.setMode('victory');
+    }
   }
 
   togglePause() {
@@ -3752,6 +3915,12 @@ class Game {
       }
     }
 
+    if (!preserveProgress) {
+      this.chamberRetries = 0;
+      this.chamberMiniDefeated = 0;
+      this.chamberResonanceUsed = false;
+    }
+
     this.state.setChamber(chamber);
     this.bosses.load(chamber.boss, chamber.miniBosses);
     this.powers.reset();
@@ -3766,6 +3935,8 @@ class Game {
       ...this.state.getHudSnapshot(),
       powerName: skin.powerName,
       powerCooldown: this.powers.cooldown,
+      coins: this.progression.coins,
+      stars: this.progression.getTotalStars(),
     });
   }
 
@@ -3865,10 +4036,20 @@ class Game {
       }
     }
 
-    // Collectibles & progression
+    // Track resonance achievement when player aligns the Golden Iris
+    if (level.resonanceUnlocked && !this.chamberResonanceUsed) {
+      this.chamberResonanceUsed = true;
+      this._grantAchievement('resonance-master');
+    }
+
+    // Collectibles & progression (award bonus coins per pickup)
     const collected = updateCollectibles(level, player, {
       onBurst,
-      onCollect: (shard) => this.progression.recordShard(shard.id),
+      onCollect: (shard) => {
+        this.progression.recordShard(shard.id);
+        const val = shard.kind === 'treasure' ? 30 : shard.kind === 'relic' ? 20 : 10;
+        this.progression.addCoins(val);
+      },
     });
     if (collected > 0) {
       this._emitHud();
@@ -3896,7 +4077,9 @@ class Game {
       },
       onDefeated: (boss) => this.progression.setFlag(`boss:${boss.id}:defeated`),
       onMiniDefeated: (mini) => {
+        this.chamberMiniDefeated += 1;
         this.progression.setFlag(`miniboss:${mini.id}:defeated`);
+        this._grantAchievement('mini-boss-vanquisher');
         // Drop a bonus collectible reward where the mini-boss fell
         level.shards.push({
           id: `reward-${mini.id}`,
@@ -3917,15 +4100,53 @@ class Game {
     const enteredPortal = updatePortal(level, player, dt, this.bosses.activeBoss);
     if (enteredPortal) {
       this.progression.markChamberCleared(level.id);
+
+      const shardsCollected = level.shards.filter((s) => s.collected).length;
+      const allCollected = level.shards.length > 0 && shardsCollected === level.shards.length;
+      const stars = calculateChamberStars({
+        allCollected,
+        resonanceUsed: this.chamberResonanceUsed,
+        retries: this.chamberRetries,
+      });
+      this.progression.setChamberStars(level.id, stars);
+
+      const coinsEarned = calculateCoinReward({
+        stars,
+        shardsCollected,
+        bossDefeated: Boolean(this.bosses.activeBoss && this.bosses.activeBoss.defeated),
+        miniBossesDefeated: this.chamberMiniDefeated,
+      });
+      this.progression.addCoins(coinsEarned);
+
+      const newlyUnlocked = [];
+      const tryAch = (id) => {
+        const a = this._grantAchievement(id);
+        if (a) newlyUnlocked.push(a);
+      };
+      if (this.chambers.currentIndex === 0) tryAch('first-chamber');
+      if (this.chamberRetries === 0) tryAch('untouched-artisan');
+      if (stars === 3) tryAch('treasure-hunter');
+      if (this.chambers.currentIndex === 9) tryAch('sovereign-iris');
+
       if (this.chambers.hasNext()) {
         const nextIndex = this.chambers.currentIndex + 1;
         this.progression.unlockChamber(nextIndex);
-        this.onProgressChange();
-        this.loadLevel(nextIndex);
+        this.pendingNextIndex = nextIndex;
       } else {
-        this.onProgressChange();
-        this.setMode('victory');
+        this.pendingNextIndex = null;
       }
+
+      this._emitHud();
+      this.onProgressChange();
+      this.setMode('complete');
+      this.onChamberComplete({
+        roomName: level.name,
+        stars,
+        coinsEarned,
+        totalCoins: this.progression.coins,
+        achievements: newlyUnlocked,
+        hasNext: this.pendingNextIndex !== null,
+      });
     }
 
     this._updateCamera(dt);
@@ -3988,29 +4209,43 @@ class Game {
 
 
 
+
 const SETTINGS_KEY = 'ceramic-aperture-settings';
 
 const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
 const hudRoom = document.getElementById('hud-room');
 const hudShards = document.getElementById('hud-shards');
+const hudCoins = document.getElementById('hud-coins');
+const hudStars = document.getElementById('hud-stars');
 const hudPower = document.getElementById('hud-power');
 
 const overlayTitle = document.getElementById('overlay-title');
 const overlayPause = document.getElementById('overlay-pause');
+const overlayComplete = document.getElementById('overlay-complete');
 const overlayVictory = document.getElementById('overlay-victory');
+
+const completeHeading = document.getElementById('complete-heading');
+const completeStars = document.getElementById('complete-stars');
+const completeCoins = document.getElementById('complete-coins');
+const completeAchs = document.getElementById('complete-achs');
+const btnNextChamber = document.getElementById('btn-next-chamber');
 
 const panelMain = document.getElementById('panel-main');
 const panelLevels = document.getElementById('panel-levels');
 const panelSkins = document.getElementById('panel-skins');
+const panelRewards = document.getElementById('panel-rewards');
 const panelSettings = document.getElementById('panel-settings');
 const panelExit = document.getElementById('panel-exit');
 const levelGrid = document.getElementById('level-grid');
 const skinGrid = document.getElementById('skin-grid');
+const rewardSummary = document.getElementById('reward-summary');
+const achList = document.getElementById('ach-list');
 
 const btnStart = document.getElementById('btn-start');
 const btnLevels = document.getElementById('btn-levels');
 const btnSkins = document.getElementById('btn-skins');
+const btnRewards = document.getElementById('btn-rewards');
 const btnSettings = document.getElementById('btn-settings');
 const btnExit = document.getElementById('btn-exit');
 const btnPause = document.getElementById('btn-pause');
@@ -4072,7 +4307,7 @@ const input = new InputManager(window);
 const renderer = new Renderer(canvas);
 
 function showMenuPanel(targetPanel) {
-  [panelMain, panelLevels, panelSkins, panelSettings, panelExit].forEach((panel) => {
+  [panelMain, panelLevels, panelSkins, panelRewards, panelSettings, panelExit].forEach((panel) => {
     panel.classList.toggle('hidden', panel !== targetPanel);
   });
 }
@@ -4080,6 +4315,7 @@ function showMenuPanel(targetPanel) {
 function syncOverlay(mode) {
   overlayTitle.classList.toggle('hidden', mode !== 'title');
   overlayPause.classList.toggle('hidden', mode !== 'paused');
+  overlayComplete.classList.toggle('hidden', mode !== 'complete');
   overlayVictory.classList.toggle('hidden', mode !== 'victory');
   if (mode === 'title') {
     showMenuPanel(panelMain);
@@ -4089,9 +4325,11 @@ function syncOverlay(mode) {
 const game = new Game({
   renderer,
   input,
-  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, powerName, powerCooldown }) => {
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, coins, stars, powerName, powerCooldown }) => {
     hudRoom.textContent = roomName;
     hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
+    if (hudCoins && typeof coins === 'number') hudCoins.textContent = String(coins);
+    if (hudStars && typeof stars === 'number') hudStars.textContent = String(stars);
     if (hudPower && powerName) {
       const ready = !powerCooldown || powerCooldown <= 0.05;
       hudPower.textContent = ready ? `${powerName} [F]` : `${powerName} (${powerCooldown.toFixed(1)}s)`;
@@ -4103,6 +4341,15 @@ const game = new Game({
     if (typeof buildLevelSelect === 'function') buildLevelSelect();
     if (typeof updateApertureReadout === 'function') updateApertureReadout();
   },
+  onChamberComplete: ({ roomName, stars, coinsEarned, achievements, hasNext }) => {
+    completeHeading.textContent = roomName;
+    completeStars.textContent = 'â˜…'.repeat(stars) + 'â˜†'.repeat(3 - stars);
+    completeCoins.textContent = `+${coinsEarned} Coins Earned`;
+    completeAchs.innerHTML = achievements.length
+      ? achievements.map((a) => `<div class="ach-unlocked-pill">Unlocked: ${a.title} (${a.rewardLabel})</div>`).join('')
+      : '';
+    btnNextChamber.textContent = hasNext ? 'Next Chamber' : 'View Victory';
+  },
 });
 
 function buildLevelSelect() {
@@ -4110,11 +4357,16 @@ function buildLevelSelect() {
   LEVELS.forEach((lvl, idx) => {
     const unlocked = game.progression.isChamberUnlocked(idx);
     const cleared = game.progression.isChamberCleared(lvl.id);
+    const starCount = game.progression.getChamberStars(lvl.id);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `level-card${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`;
     card.disabled = !unlocked;
-    const statusText = cleared ? 'Cleared' : unlocked ? `${lvl.shards.length} Shards` : 'Locked';
+    const statusText = cleared
+      ? `${'â˜…'.repeat(starCount)}${'â˜†'.repeat(3 - starCount)}`
+      : unlocked
+        ? `${lvl.shards.length} Shards`
+        : 'Locked';
     card.innerHTML = `<span>${lvl.name}</span><small>${statusText}</small>`;
     if (unlocked) {
       card.addEventListener('click', () => {
@@ -4124,6 +4376,26 @@ function buildLevelSelect() {
     }
     levelGrid.appendChild(card);
   });
+}
+
+function buildRewardsPanel() {
+  const totalStars = game.progression.getTotalStars();
+  const maxStars = LEVELS.length * 3;
+  rewardSummary.innerHTML = `<span>â— ${game.progression.coins} Coins</span><span>â˜… ${totalStars} / ${maxStars} Stars</span>`;
+  achList.innerHTML = '';
+  for (const a of ACHIEVEMENTS) {
+    const done = game.progression.hasAchievement(a.id);
+    const row = document.createElement('div');
+    row.className = `ach-row${done ? ' done' : ''}`;
+    row.innerHTML = `
+      <div>
+        <strong>${done ? 'â˜… ' : 'â˜† '}${a.title}</strong>
+        <p>${a.desc}</p>
+      </div>
+      <small>${done ? 'Claimed' : a.rewardLabel}</small>
+    `;
+    achList.appendChild(row);
+  }
 }
 
 function applySettings(settings) {
@@ -4205,7 +4477,12 @@ btnSkins.addEventListener('click', () => {
   buildSkinGrid();
   showMenuPanel(panelSkins);
 });
+btnRewards.addEventListener('click', () => {
+  buildRewardsPanel();
+  showMenuPanel(panelRewards);
+});
 btnSettings.addEventListener('click', () => showMenuPanel(panelSettings));
+btnNextChamber.addEventListener('click', () => game.continueToNextChamber());
 btnExit.addEventListener('click', () => showMenuPanel(panelExit));
 
 document.querySelectorAll('[data-back-menu]').forEach((btn) => {

@@ -3,6 +3,7 @@ import { Renderer } from './renderer.js';
 import { Game } from './game.js';
 import { LEVELS } from './levels.js';
 import { SKINS } from './skins.js';
+import { ACHIEVEMENTS } from './rewards.js';
 
 const SETTINGS_KEY = 'ceramic-aperture-settings';
 
@@ -10,23 +11,36 @@ const stage = document.getElementById('canvas-stage');
 const canvas = document.getElementById('game-canvas');
 const hudRoom = document.getElementById('hud-room');
 const hudShards = document.getElementById('hud-shards');
+const hudCoins = document.getElementById('hud-coins');
+const hudStars = document.getElementById('hud-stars');
 const hudPower = document.getElementById('hud-power');
 
 const overlayTitle = document.getElementById('overlay-title');
 const overlayPause = document.getElementById('overlay-pause');
+const overlayComplete = document.getElementById('overlay-complete');
 const overlayVictory = document.getElementById('overlay-victory');
+
+const completeHeading = document.getElementById('complete-heading');
+const completeStars = document.getElementById('complete-stars');
+const completeCoins = document.getElementById('complete-coins');
+const completeAchs = document.getElementById('complete-achs');
+const btnNextChamber = document.getElementById('btn-next-chamber');
 
 const panelMain = document.getElementById('panel-main');
 const panelLevels = document.getElementById('panel-levels');
 const panelSkins = document.getElementById('panel-skins');
+const panelRewards = document.getElementById('panel-rewards');
 const panelSettings = document.getElementById('panel-settings');
 const panelExit = document.getElementById('panel-exit');
 const levelGrid = document.getElementById('level-grid');
 const skinGrid = document.getElementById('skin-grid');
+const rewardSummary = document.getElementById('reward-summary');
+const achList = document.getElementById('ach-list');
 
 const btnStart = document.getElementById('btn-start');
 const btnLevels = document.getElementById('btn-levels');
 const btnSkins = document.getElementById('btn-skins');
+const btnRewards = document.getElementById('btn-rewards');
 const btnSettings = document.getElementById('btn-settings');
 const btnExit = document.getElementById('btn-exit');
 const btnPause = document.getElementById('btn-pause');
@@ -88,7 +102,7 @@ const input = new InputManager(window);
 const renderer = new Renderer(canvas);
 
 function showMenuPanel(targetPanel) {
-  [panelMain, panelLevels, panelSkins, panelSettings, panelExit].forEach((panel) => {
+  [panelMain, panelLevels, panelSkins, panelRewards, panelSettings, panelExit].forEach((panel) => {
     panel.classList.toggle('hidden', panel !== targetPanel);
   });
 }
@@ -96,6 +110,7 @@ function showMenuPanel(targetPanel) {
 function syncOverlay(mode) {
   overlayTitle.classList.toggle('hidden', mode !== 'title');
   overlayPause.classList.toggle('hidden', mode !== 'paused');
+  overlayComplete.classList.toggle('hidden', mode !== 'complete');
   overlayVictory.classList.toggle('hidden', mode !== 'victory');
   if (mode === 'title') {
     showMenuPanel(panelMain);
@@ -105,9 +120,11 @@ function syncOverlay(mode) {
 const game = new Game({
   renderer,
   input,
-  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, powerName, powerCooldown }) => {
+  onHudUpdate: ({ roomName, shardsCollected, shardsTotal, coins, stars, powerName, powerCooldown }) => {
     hudRoom.textContent = roomName;
     hudShards.textContent = `${shardsCollected} / ${shardsTotal}`;
+    if (hudCoins && typeof coins === 'number') hudCoins.textContent = String(coins);
+    if (hudStars && typeof stars === 'number') hudStars.textContent = String(stars);
     if (hudPower && powerName) {
       const ready = !powerCooldown || powerCooldown <= 0.05;
       hudPower.textContent = ready ? `${powerName} [F]` : `${powerName} (${powerCooldown.toFixed(1)}s)`;
@@ -119,6 +136,15 @@ const game = new Game({
     if (typeof buildLevelSelect === 'function') buildLevelSelect();
     if (typeof updateApertureReadout === 'function') updateApertureReadout();
   },
+  onChamberComplete: ({ roomName, stars, coinsEarned, achievements, hasNext }) => {
+    completeHeading.textContent = roomName;
+    completeStars.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    completeCoins.textContent = `+${coinsEarned} Coins Earned`;
+    completeAchs.innerHTML = achievements.length
+      ? achievements.map((a) => `<div class="ach-unlocked-pill">Unlocked: ${a.title} (${a.rewardLabel})</div>`).join('')
+      : '';
+    btnNextChamber.textContent = hasNext ? 'Next Chamber' : 'View Victory';
+  },
 });
 
 function buildLevelSelect() {
@@ -126,11 +152,16 @@ function buildLevelSelect() {
   LEVELS.forEach((lvl, idx) => {
     const unlocked = game.progression.isChamberUnlocked(idx);
     const cleared = game.progression.isChamberCleared(lvl.id);
+    const starCount = game.progression.getChamberStars(lvl.id);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `level-card${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`;
     card.disabled = !unlocked;
-    const statusText = cleared ? 'Cleared' : unlocked ? `${lvl.shards.length} Shards` : 'Locked';
+    const statusText = cleared
+      ? `${'★'.repeat(starCount)}${'☆'.repeat(3 - starCount)}`
+      : unlocked
+        ? `${lvl.shards.length} Shards`
+        : 'Locked';
     card.innerHTML = `<span>${lvl.name}</span><small>${statusText}</small>`;
     if (unlocked) {
       card.addEventListener('click', () => {
@@ -140,6 +171,26 @@ function buildLevelSelect() {
     }
     levelGrid.appendChild(card);
   });
+}
+
+function buildRewardsPanel() {
+  const totalStars = game.progression.getTotalStars();
+  const maxStars = LEVELS.length * 3;
+  rewardSummary.innerHTML = `<span>● ${game.progression.coins} Coins</span><span>★ ${totalStars} / ${maxStars} Stars</span>`;
+  achList.innerHTML = '';
+  for (const a of ACHIEVEMENTS) {
+    const done = game.progression.hasAchievement(a.id);
+    const row = document.createElement('div');
+    row.className = `ach-row${done ? ' done' : ''}`;
+    row.innerHTML = `
+      <div>
+        <strong>${done ? '★ ' : '☆ '}${a.title}</strong>
+        <p>${a.desc}</p>
+      </div>
+      <small>${done ? 'Claimed' : a.rewardLabel}</small>
+    `;
+    achList.appendChild(row);
+  }
 }
 
 function applySettings(settings) {
@@ -221,7 +272,12 @@ btnSkins.addEventListener('click', () => {
   buildSkinGrid();
   showMenuPanel(panelSkins);
 });
+btnRewards.addEventListener('click', () => {
+  buildRewardsPanel();
+  showMenuPanel(panelRewards);
+});
 btnSettings.addEventListener('click', () => showMenuPanel(panelSettings));
+btnNextChamber.addEventListener('click', () => game.continueToNextChamber());
 btnExit.addEventListener('click', () => showMenuPanel(panelExit));
 
 document.querySelectorAll('[data-back-menu]').forEach((btn) => {
