@@ -166,9 +166,16 @@ export function stepBlocks(blocks, platforms, dt) {
 /**
  * Update moving and disappearing ceramic platforms smoothly each fixed tick.
  */
-export function stepPlatforms(platforms, time) {
+export function stepPlatforms(platforms, time, resonanceUnlocked = false) {
   for (const p of platforms) {
-    if (p.type === 'moving') {
+    if (p.type === 'secret') {
+      const target = resonanceUnlocked ? 1 : 0.1;
+      p.alpha = (p.alpha ?? 0.1) + (target - (p.alpha ?? 0.1)) * 0.12;
+      p.solid = p.alpha > 0.45;
+      p.dx = 0;
+      p.dy = 0;
+      p.shake = 0;
+    } else if (p.type === 'moving') {
       const prevX = p.x;
       const prevY = p.y;
       const wave = Math.sin(time * (p.speed || 1) + (p.phase || 0));

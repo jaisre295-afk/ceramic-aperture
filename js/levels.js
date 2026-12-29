@@ -23,6 +23,9 @@ export const LEVELS = [
 
       // Upper alcove ledge
       { x: 450, y: 304, w: 170, h: 26, style: 'terrace', type: 'moving', moveX: 0, moveY: 38, speed: 1.0, phase: 1.2 },
+
+      // Secret Golden Iris bridge revealed when resonance is aligned
+      { x: 700, y: 292, w: 205, h: 24, style: 'altar', type: 'secret' },
     ],
     blocks: [
       { id: 'urn-1', x: 520, y: 580, w: 50, h: 52 },
@@ -70,6 +73,9 @@ export const LEVELS = [
       { x: 585, y: 492, w: 190, h: 30, style: 'terrace' },
       { x: 810, y: 392, w: 170, h: 28, style: 'terrace' },
       { x: 1005, y: 308, w: 240, h: 34, style: 'altar' },
+
+      // Secret Golden Iris stepping bridge
+      { x: 640, y: 312, w: 150, h: 22, style: 'altar', type: 'secret' },
     ],
     blocks: [
       { id: 'urn-2', x: 640, y: 440, w: 50, h: 52 },

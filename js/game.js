@@ -202,7 +202,7 @@ export class Game {
     this.input.update(dt);
 
     // Core platform, hazard, movement & physics
-    stepPlatforms(level.platforms, this.state.time);
+    stepPlatforms(level.platforms, this.state.time, Boolean(level.resonanceUnlocked));
     stepHazards(level.hazards, this.state.time);
     updatePlayer(player, level, this.input, dt, { onBurst });
     stepBlocks(level.blocks, level.platforms, dt);
