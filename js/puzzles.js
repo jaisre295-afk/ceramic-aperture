@@ -1,0 +1,51 @@
+import { PALETTE } from './config.js';
+import { aabbOverlap } from './physics.js';
+
+/**
+ * Check whether all required pressure plates in the chamber are depressed.
+ */
+export function isPortalUnlocked(level) {
+  if (!level.plates || level.plates.length === 0) return true;
+  return level.plates.every((p) => p.pressed);
+}
+
+/**
+ * Update pressure plates against player and pushable blocks.
+ */
+export function updatePlates(level, player, dt, { onBurst } = {}) {
+  for (const plate of level.plates) {
+    const zone = {
+      x: plate.x,
+      y: plate.y - 10,
+      w: plate.w,
+      h: plate.h + 12,
+    };
+    const wasPressed = plate.pressed;
+    plate.pressed =
+      aabbOverlap(player, zone) ||
+      level.blocks.some((b) => aabbOverlap(b, zone));
+
+    const target = plate.pressed ? 1 : 0;
+    plate.pressAmount += (target - plate.pressAmount) * Math.min(1, dt * 10);
+
+    if (plate.pressed && !wasPressed && onBurst) {
+      onBurst(plate.x + plate.w / 2, plate.y, 12, PALETTE.amber, 130);
+    }
+  }
+}
+
+/**
+ * Animate the chamber's Aperture Portal and report whether the player entered it.
+ */
+export function updatePortal(level, player, dt) {
+  const unlocked = isPortalUnlocked(level);
+  const portal = level.portal;
+  const openTarget = unlocked ? 1 : 0;
+  portal.openAmount += (openTarget - portal.openAmount) * Math.min(1, dt * 4);
+
+  if (!unlocked) return false;
+
+  const dx = player.x + player.w / 2 - portal.x;
+  const dy = player.y + player.h / 2 - portal.y;
+  return Math.hypot(dx, dy) < portal.r * 0.72;
+}
