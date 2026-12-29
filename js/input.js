@@ -80,6 +80,10 @@ export class InputManager {
     return this.justPressed.has(code);
   }
 
+  isHeld(code) {
+    return this.held.has(code);
+  }
+
   clearFrame() {
     this.justPressed.clear();
   }

@@ -4,6 +4,7 @@ import { ChamberManager } from './chambers.js';
 import { ProgressionSystem } from './progression.js';
 import { SkinManager } from './skins.js';
 import { PowerSystem } from './powers.js';
+import { AudioManager } from './audio.js';
 import { EnemySystem } from './enemies.js';
 import { BossSystem } from './bosses.js';
 import { InteractionSystem } from './interactions.js';
@@ -35,6 +36,7 @@ export class Game {
     this.progression = new ProgressionSystem();
     this.skins = new SkinManager();
     this.powers = new PowerSystem();
+    this.audio = new AudioManager();
     this.enemies = new EnemySystem();
     this.bosses = new BossSystem();
     this.interactions = new InteractionSystem();
@@ -206,6 +208,7 @@ export class Game {
     const skin = this.skins.getActiveSkin();
     const onBurst = (x, y, count, color, speed) => this._spawnBurst(x, y, count, color, speed);
     if (this.powers.trigger(skin, this.state.player, this.state.level, this.bosses, { onBurst })) {
+      this.audio.playAttack(skin.id);
       this._emitHud();
     }
   }
@@ -262,8 +265,8 @@ export class Game {
     this.state.time += dt;
     this.input.update(dt);
 
-    // Special skin power trigger (F) & update
-    if (this.input.wasPressed('KeyF')) {
+    // Continuous attack / special skin power while holding F
+    if (this.input.isHeld('KeyF')) {
       this.triggerPower();
     }
     const prevCd = this.powers.cooldown;
@@ -310,6 +313,7 @@ export class Game {
         this.progression.recordShard(shard.id);
         const val = shard.kind === 'treasure' ? 30 : shard.kind === 'relic' ? 20 : 10;
         this.progression.addCoins(val);
+        this.audio.playPickup();
       },
     });
     if (collected > 0) {
@@ -399,6 +403,7 @@ export class Game {
 
       this._emitHud();
       this.onProgressChange();
+      this.audio.playClear();
       this.setMode('complete');
       this.onChamberComplete({
         roomName: level.name,

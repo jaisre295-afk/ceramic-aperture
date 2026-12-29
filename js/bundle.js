@@ -137,6 +137,10 @@ class InputManager {
     return this.justPressed.has(code);
   }
 
+  isHeld(code) {
+    return this.held.has(code);
+  }
+
   clearFrame() {
     this.justPressed.clear();
   }
@@ -2329,6 +2333,80 @@ function calculateCoinReward({ stars, shardsCollected, bossDefeated, miniBossesD
 }
 
 
+  // --- audio.js ---
+/**
+ * Lightweight Web Audio synthesizer for Ceramic Aperture.
+ * Works offline over file:// with zero external audio files and honors
+ * user audio preferences (sfxEnabled, volume).
+ */
+class AudioManager {
+  constructor() {
+    this.ctx = null;
+    this.sfxEnabled = true;
+    this.volume = 0.7;
+  }
+
+  configure({ sfxEnabled = true, volume = 0.7 } = {}) {
+    this.sfxEnabled = Boolean(sfxEnabled);
+    this.volume = Math.max(0, Math.min(1, Number(volume)));
+  }
+
+  _ensureContext() {
+    if (!this.sfxEnabled || this.volume <= 0) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  playTone(freq = 440, duration = 0.12, type = 'sine', slideTo = null, gainScale = 0.18) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+    }
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(this.volume * gainScale, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  playAttack(skinId) {
+    if (skinId === 'fire') this.playTone(320, 0.14, 'sawtooth', 120, 0.12);
+    else if (skinId === 'ice') this.playTone(680, 0.18, 'triangle', 980, 0.14);
+    else if (skinId === 'thunder') this.playTone(840, 0.11, 'square', 220, 0.08);
+    else if (skinId === 'shadow') this.playTone(220, 0.16, 'sine', 90, 0.16);
+    else if (skinId === 'nature') this.playTone(520, 0.18, 'sine', 740, 0.14);
+    else this.playTone(460, 0.13, 'triangle', 620, 0.13);
+  }
+
+  playPickup() {
+    this.playTone(660, 0.11, 'sine', 990, 0.14);
+  }
+
+  playClear() {
+    this.playTone(523.25, 0.18, 'triangle', 659.25, 0.16);
+    setTimeout(() => this.playTone(783.99, 0.24, 'triangle', 1046.5, 0.16), 110);
+  }
+}
+
+
   // --- renderer.js ---
 
 /**
@@ -3753,6 +3831,7 @@ class Renderer {
 
 
 
+
 /**
  * Main game controller orchestrating state, chambers, physics, player,
  * puzzles, collectibles, interactions, enemies, bosses, progression, and rendering.
@@ -3774,6 +3853,7 @@ class Game {
     this.progression = new ProgressionSystem();
     this.skins = new SkinManager();
     this.powers = new PowerSystem();
+    this.audio = new AudioManager();
     this.enemies = new EnemySystem();
     this.bosses = new BossSystem();
     this.interactions = new InteractionSystem();
@@ -3945,6 +4025,7 @@ class Game {
     const skin = this.skins.getActiveSkin();
     const onBurst = (x, y, count, color, speed) => this._spawnBurst(x, y, count, color, speed);
     if (this.powers.trigger(skin, this.state.player, this.state.level, this.bosses, { onBurst })) {
+      this.audio.playAttack(skin.id);
       this._emitHud();
     }
   }
@@ -4001,8 +4082,8 @@ class Game {
     this.state.time += dt;
     this.input.update(dt);
 
-    // Special skin power trigger (F) & update
-    if (this.input.wasPressed('KeyF')) {
+    // Continuous attack / special skin power while holding F
+    if (this.input.isHeld('KeyF')) {
       this.triggerPower();
     }
     const prevCd = this.powers.cooldown;
@@ -4049,6 +4130,7 @@ class Game {
         this.progression.recordShard(shard.id);
         const val = shard.kind === 'treasure' ? 30 : shard.kind === 'relic' ? 20 : 10;
         this.progression.addCoins(val);
+        this.audio.playPickup();
       },
     });
     if (collected > 0) {
@@ -4138,6 +4220,7 @@ class Game {
 
       this._emitHud();
       this.onProgressChange();
+      this.audio.playClear();
       this.setMode('complete');
       this.onChamberComplete({
         roomName: level.name,
@@ -4253,6 +4336,8 @@ const btnResume = document.getElementById('btn-resume');
 const btnRestart = document.getElementById('btn-restart');
 const btnReplay = document.getElementById('btn-replay');
 
+const settingSfx = document.getElementById('setting-sfx');
+const settingVolume = document.getElementById('setting-volume');
 const settingGlow = document.getElementById('setting-glow');
 const settingMotes = document.getElementById('setting-motes');
 const settingReduced = document.getElementById('setting-reduced');
@@ -4399,14 +4484,20 @@ function buildRewardsPanel() {
 }
 
 function applySettings(settings) {
+  const sfxEnabled = settings.sfxEnabled !== false;
+  const volumePct = Math.max(0, Math.min(100, Number(settings.volume ?? 70)));
   const glowRatio = Math.max(0, Math.min(100, Number(settings.glow ?? 80))) / 100;
   document.documentElement.style.setProperty('--aura-strength', String(glowRatio));
   document.body.classList.toggle('hide-motes', settings.motes === false);
   document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
 
+  if (settingSfx) settingSfx.checked = sfxEnabled;
+  if (settingVolume) settingVolume.value = String(volumePct);
   settingGlow.value = String(settings.glow ?? 80);
   settingMotes.checked = settings.motes !== false;
   settingReduced.checked = Boolean(settings.reducedMotion);
+
+  game.audio.configure({ sfxEnabled, volume: volumePct / 100 });
 }
 
 function loadSettings() {
@@ -4416,11 +4507,13 @@ function loadSettings() {
   } catch {
     // Ignore storage errors in restricted contexts
   }
-  return { glow: 80, motes: true, reducedMotion: false };
+  return { sfxEnabled: true, volume: 70, glow: 80, motes: true, reducedMotion: false };
 }
 
 function saveSettings() {
   const next = {
+    sfxEnabled: settingSfx ? settingSfx.checked : true,
+    volume: settingVolume ? Number(settingVolume.value) : 70,
     glow: Number(settingGlow.value),
     motes: settingMotes.checked,
     reducedMotion: settingReduced.checked,
@@ -4489,6 +4582,8 @@ document.querySelectorAll('[data-back-menu]').forEach((btn) => {
   btn.addEventListener('click', () => showMenuPanel(panelMain));
 });
 
+if (settingSfx) settingSfx.addEventListener('change', saveSettings);
+if (settingVolume) settingVolume.addEventListener('input', saveSettings);
 settingGlow.addEventListener('input', saveSettings);
 settingMotes.addEventListener('change', saveSettings);
 settingReduced.addEventListener('change', saveSettings);

@@ -48,6 +48,8 @@ const btnResume = document.getElementById('btn-resume');
 const btnRestart = document.getElementById('btn-restart');
 const btnReplay = document.getElementById('btn-replay');
 
+const settingSfx = document.getElementById('setting-sfx');
+const settingVolume = document.getElementById('setting-volume');
 const settingGlow = document.getElementById('setting-glow');
 const settingMotes = document.getElementById('setting-motes');
 const settingReduced = document.getElementById('setting-reduced');
@@ -194,14 +196,20 @@ function buildRewardsPanel() {
 }
 
 function applySettings(settings) {
+  const sfxEnabled = settings.sfxEnabled !== false;
+  const volumePct = Math.max(0, Math.min(100, Number(settings.volume ?? 70)));
   const glowRatio = Math.max(0, Math.min(100, Number(settings.glow ?? 80))) / 100;
   document.documentElement.style.setProperty('--aura-strength', String(glowRatio));
   document.body.classList.toggle('hide-motes', settings.motes === false);
   document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
 
+  if (settingSfx) settingSfx.checked = sfxEnabled;
+  if (settingVolume) settingVolume.value = String(volumePct);
   settingGlow.value = String(settings.glow ?? 80);
   settingMotes.checked = settings.motes !== false;
   settingReduced.checked = Boolean(settings.reducedMotion);
+
+  game.audio.configure({ sfxEnabled, volume: volumePct / 100 });
 }
 
 function loadSettings() {
@@ -211,11 +219,13 @@ function loadSettings() {
   } catch {
     // Ignore storage errors in restricted contexts
   }
-  return { glow: 80, motes: true, reducedMotion: false };
+  return { sfxEnabled: true, volume: 70, glow: 80, motes: true, reducedMotion: false };
 }
 
 function saveSettings() {
   const next = {
+    sfxEnabled: settingSfx ? settingSfx.checked : true,
+    volume: settingVolume ? Number(settingVolume.value) : 70,
     glow: Number(settingGlow.value),
     motes: settingMotes.checked,
     reducedMotion: settingReduced.checked,
@@ -284,6 +294,8 @@ document.querySelectorAll('[data-back-menu]').forEach((btn) => {
   btn.addEventListener('click', () => showMenuPanel(panelMain));
 });
 
+if (settingSfx) settingSfx.addEventListener('change', saveSettings);
+if (settingVolume) settingVolume.addEventListener('input', saveSettings);
 settingGlow.addEventListener('input', saveSettings);
 settingMotes.addEventListener('change', saveSettings);
 settingReduced.addEventListener('change', saveSettings);
