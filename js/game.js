@@ -408,7 +408,10 @@ export class Game {
       if (this.chambers.currentIndex === 0) tryAch('first-chamber');
       if (this.chamberRetries === 0) tryAch('untouched-artisan');
       if (stars === 3) tryAch('treasure-hunter');
-      if (this.chambers.currentIndex === 9) tryAch('sovereign-iris');
+      if (this.chambers.currentIndex === 9) {
+        tryAch('sovereign-iris');
+        this.progression.setFlag('game:completed');
+      }
 
       if (this.chambers.hasNext()) {
         const nextIndex = this.chambers.currentIndex + 1;

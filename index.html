@@ -232,17 +232,29 @@
         </div>
       </div>
 
-      <div class="overlay hidden" id="overlay-victory">
-        <div class="ceramic-plaque plaque-compact">
+      <div class="overlay overlay-victory hidden" id="overlay-victory">
+        <div class="victory-rays" aria-hidden="true"></div>
+        <div class="victory-sparkles" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="ceramic-plaque victory-plaque">
+          <div class="corner-ornament corner-tl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-tr" aria-hidden="true"></div>
+          <div class="corner-ornament corner-bl" aria-hidden="true"></div>
+          <div class="corner-ornament corner-br" aria-hidden="true"></div>
           <div class="aperture-emblem emblem-lit" aria-hidden="true">
             <span class="emblem-ring emblem-outer"></span>
             <span class="emblem-ring emblem-inner"></span>
             <span class="emblem-core"></span>
           </div>
-          <h2 class="overlay-heading">Aperture Awakened</h2>
-          <p class="subtitle" id="victory-text">The ancient kiln resonates once more.</p>
+          <p class="menu-eyebrow">Final Sanctuary Cleared</p>
+          <h2 class="overlay-heading victory-heading">Aperture Awakened</h2>
+          <p class="subtitle" id="victory-text">The ancient kiln shines in golden harmony. You have restored the Ceramic Aperture!</p>
+          <div class="victory-stats" id="victory-stats"></div>
           <div class="btn-row">
-            <button type="button" class="btn-amber" id="btn-replay">Play Again</button>
+            <button type="button" class="btn-amber" id="btn-replay-10">Replay Chamber X</button>
+            <button type="button" class="btn-teal" id="btn-victory-menu">Main Menu</button>
           </div>
         </div>
       </div>

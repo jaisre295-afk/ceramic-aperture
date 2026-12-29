@@ -4360,7 +4360,10 @@ class Game {
       if (this.chambers.currentIndex === 0) tryAch('first-chamber');
       if (this.chamberRetries === 0) tryAch('untouched-artisan');
       if (stars === 3) tryAch('treasure-hunter');
-      if (this.chambers.currentIndex === 9) tryAch('sovereign-iris');
+      if (this.chambers.currentIndex === 9) {
+        tryAch('sovereign-iris');
+        this.progression.setFlag('game:completed');
+      }
 
       if (this.chambers.hasNext()) {
         const nextIndex = this.chambers.currentIndex + 1;
@@ -4492,7 +4495,9 @@ const btnRestart = document.getElementById('btn-restart');
 const btnPauseLevels = document.getElementById('btn-pause-levels');
 const btnPauseSettings = document.getElementById('btn-pause-settings');
 const btnPauseMenu = document.getElementById('btn-pause-menu');
-const btnReplay = document.getElementById('btn-replay');
+const btnReplay10 = document.getElementById('btn-replay-10');
+const btnVictoryMenu = document.getElementById('btn-victory-menu');
+const victoryStats = document.getElementById('victory-stats');
 
 let returnToPause = false;
 
@@ -4565,6 +4570,21 @@ function syncOverlay(mode) {
   overlayVictory.classList.toggle('hidden', mode !== 'victory');
   if (mode === 'title') {
     showMenuPanel(panelMain);
+  } else if (mode === 'victory' && victoryStats && typeof game !== 'undefined') {
+    const totalStars = game.progression.getTotalStars();
+    const maxStars = LEVELS.length * 3;
+    const cleared = game.progression.clearedChambers.size;
+    const coins = game.progression.coins;
+    const skinsUnlocked = game.skins.unlocked.size;
+    const achs = game.progression.unlockedAchievements.size;
+    victoryStats.innerHTML = `
+      <div class="victory-stat"><strong>â˜… ${totalStars}/${maxStars}</strong><small>Total Stars</small></div>
+      <div class="victory-stat"><strong>${cleared}/${LEVELS.length}</strong><small>Chambers</small></div>
+      <div class="victory-stat"><strong>â— ${coins}</strong><small>Coins</small></div>
+      <div class="victory-stat"><strong>${skinsUnlocked}/${SKINS.length}</strong><small>Skins</small></div>
+      <div class="victory-stat"><strong>${achs}/${ACHIEVEMENTS.length}</strong><small>Achievements</small></div>
+      <div class="victory-stat"><strong>100%</strong><small>Saved</small></div>
+    `;
   }
 }
 
@@ -4809,7 +4829,19 @@ if (btnPauseMenu) {
     game.setMode('title');
   });
 }
-btnReplay.addEventListener('click', () => game.startGame());
+if (btnReplay10) {
+  btnReplay10.addEventListener('click', () => {
+    game.loadLevel(9);
+    game.setMode('playing');
+  });
+}
+if (btnVictoryMenu) {
+  btnVictoryMenu.addEventListener('click', () => {
+    returnToPause = false;
+    buildLevelSelect();
+    game.setMode('title');
+  });
+}
 
 syncOverlay(game.mode);
 updateApertureReadout();
